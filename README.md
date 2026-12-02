@@ -72,7 +72,13 @@ src/
 
 La silueta es una polilínea cerrada suavizada con Catmull-Rom (`src/lib/brain.ts`). Sobre ella se genera una retícula hexagonal y se descartan las celdas cuyo centro cae fuera del polígono. Los surcos se dibujan como decoración, no como cortes: así la retícula no tiene huecos.
 
-Cada celda se asigna a la temática cuya **ancla** está más cerca (distancia ponderada), y dentro de cada temática los nodos se colocan por sector de subtemática. Las celdas sobrantes quedan como **territorio sin cartografiar**: se ven, pero no se pueden abrir. La etiqueta del panal es una capa aparte, fuera del `clipPath`, para que los nombres no se corten en el borde.
+Cada celda se asigna a la temática cuya **ancla** está más cerca (distancia ponderada), y dentro de cada temática los nodos se colocan por sector de subtemática. La retícula tiene **792 celdas** (≈10× la primera versión) y los 32 nodos actuales ocupan solo 32 de ellas: el resto queda como **territorio sin cartografiar**, visible pero no abrible. Es espacio real para los próximos nodos.
+
+La navegación tiene tres escalas:
+
+1. **Encuadre**: se ve el cerebro entero y los nombres de los lóbulos.
+2. **Lóbulo**: al elegir una temática en el rail (o un chip en móvil), el mapa viaja hasta esa región y aparecen los nombres de sus nodos.
+3. **Nodo**: al acercarte más o entrar a una ficha, lees la lección.
 
 El nivel de maestría (0–5) determina la altura de la miel dentro del hexágono. La miel no es un adorno: es la única “gamificación”, y se gana escribiendo, no mirando.
 
@@ -177,7 +183,7 @@ Cada temática tiene su color en `src/content/taxonomy.ts`; el panal lo usa con 
 
 Hecho en esta v1:
 
-- Panal navegable con pan/zoom, filtros por lóbulo, subtemáticas y ficha de nodo.
+- Panal de 792 celdas (≈10×) con vista general, viaje al lóbulo, pan/zoom, filtros, subtemáticas y ficha de nodo.
 - 32 nodos, 79 unidades y 72 prácticas abiertas en 8 temáticas.
 - Lección con progreso, criterios verificables, sinapsis y matices.
 - Feed racionado con tarjetas de claim, pregunta, drill y conexión.

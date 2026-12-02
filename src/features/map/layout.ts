@@ -4,14 +4,14 @@ import type { BrainNode } from '../../content/types'
 
 /** Unidades de dibujo: 1 unidad = 0.01 del espacio normalizado del cerebro. */
 export const U = 100
-export const HEX_SIZE = 9.6
+export const HEX_SIZE = 9.6 / Math.sqrt(10)
 const SIZE = HEX_SIZE
 const H_PITCH = Math.sqrt(3) * SIZE
 const V_PITCH = 1.5 * SIZE
-const R_MIN = -8
-const R_MAX = 8
-const Q_MIN = -13
-const Q_MAX = 13
+const R_MIN = -19
+const R_MAX = 21
+const Q_MIN = -21
+const Q_MAX = 21
 
 export interface Cell {
   key: string
@@ -55,8 +55,8 @@ export function hexPath(size = SIZE, inset = 0): string {
 }
 
 export const HEX_PATH = hexPath()
-export const HEX_PATH_INNER = hexPath(SIZE, 0.55)
-export const HEX_PATH_GHOST = hexPath(SIZE, 2.6)
+export const HEX_PATH_INNER = hexPath(SIZE, SIZE * 0.057)
+export const HEX_PATH_GHOST = hexPath(SIZE, SIZE * 0.27)
 
 const DIRS: Array<[number, number]> = [
   [1, 0],

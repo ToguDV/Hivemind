@@ -4,7 +4,7 @@ import { THEMES } from '../../content/taxonomy'
 import { setThemeFilter, useBrain } from '../../lib/store'
 import { masteryOf, statsOf } from '../../lib/derive'
 import { navigate } from '../../lib/router'
-import { BrainMap, NodeSheet, ThemeChips, ThemeRail } from './BrainMap'
+import { BrainMap, MAP_CELLS, NodeSheet, ThemeChips, ThemeRail } from './BrainMap'
 import { roman } from '../../lib/format'
 
 export function MapPage() {
@@ -21,6 +21,9 @@ export function MapPage() {
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [selected])
+
+  // Al cambiar de lóbulo, la ficha anterior deja de tener sentido.
+  useEffect(() => setSelected(null), [filter])
 
   /** El nodo más avanzado que aún no está cerrado: profundizar, no abrir otro. */
   const resume = useMemo(() => {
@@ -46,8 +49,8 @@ export function MapPage() {
             <span className="eyebrow">Lámina {roman(1)} · Atlas</span>
             <h1 className="display map__title">El panal</h1>
             <p className="map__sub">
-              Treinta y dos áreas pegadas como un cerebro. Elige una y profundiza: no hay feed infinito, hay un
-              nodo que se trabaja.
+              {MAP_CELLS} panales; {TOTAL_NODES} ya tienen lección. Elige uno y profundiza: no hay feed infinito, hay
+              un nodo que se trabaja.
             </p>
             <span className="map__motto">go deeper, not wider</span>
           </div>
@@ -122,7 +125,7 @@ export function MapPage() {
               </button>
             )}
             <p className="map__mobilehint">
-              Toca un panal para ver su nodo · pellizca para leer los nombres
+              Toca una temática para acercarte · toca un panal para ver su nodo
             </p>
             <p className="map__mobilequote">
               «El ritmo se cierra a propósito: la curiosidad no debería ser infinita.»

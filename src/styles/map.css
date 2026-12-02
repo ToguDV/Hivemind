@@ -308,6 +308,15 @@
   transition: opacity 0.25s var(--ease);
 }
 
+.cell--node {
+  cursor: pointer;
+}
+
+.cell--node:hover > path:first-of-type {
+  stroke: var(--carmine);
+  stroke-width: 1.8;
+}
+
 .cell--empty {
   pointer-events: none;
 }
@@ -351,6 +360,16 @@
 .mapbtn:hover {
   background: var(--ink);
   color: var(--paper);
+}
+
+.themelabel {
+  cursor: pointer;
+}
+
+.themelabel:hover text,
+.themelabel:focus-visible text {
+  fill: var(--carmine);
+  opacity: 1;
 }
 
 .brainmap__hint {
@@ -683,7 +702,7 @@
 
   .map__canvas {
     flex: 0 0 auto;
-    height: clamp(300px, 46dvh, 430px);
+    height: clamp(320px, 50dvh, 460px);
     border-top: 1px solid var(--rule-soft);
   }
 
@@ -720,7 +739,17 @@
     color: var(--ink-3);
   }
 
-  .brainmap__hint {
+  .themelabel {
+  cursor: pointer;
+}
+
+.themelabel:hover text,
+.themelabel:focus-visible text {
+  fill: var(--carmine);
+  opacity: 1;
+}
+
+.brainmap__hint {
     display: none;
   }
 
