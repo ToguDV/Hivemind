@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { TOTAL_NODES, getNode } from '../../content/nodes'
 import { THEMES } from '../../content/taxonomy'
 import { setThemeFilter, useBrain } from '../../lib/store'
@@ -12,6 +12,15 @@ export function MapPage() {
   const [selected, setSelected] = useState<string | null>(null)
   const filter = state.settings.themeFilter
   const stats = statsOf(state)
+
+  useEffect(() => {
+    if (!selected) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSelected(null)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [selected])
 
   /** El nodo más avanzado que aún no está cerrado: profundizar, no abrir otro. */
   const resume = useMemo(() => {
