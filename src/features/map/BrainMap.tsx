@@ -566,13 +566,13 @@ export function ThemeRail({
   return (
     <div className="rail">
       <div className="rail__head">
-        <span className="eyebrow">Lóbulos</span>
+        <span className="eyebrow">{filter ? 'Lóbulo activo' : 'Lóbulos'}</span>
         <button className={`rail__all${filter === null ? ' is-active' : ''}`} onClick={() => onFilter(null)}>
-          Todo
+          {filter ? 'Ver todos' : 'Todo'}
         </button>
       </div>
       <div className="rail__list">
-        {THEMES.map((theme) => {
+        {(filter ? THEMES.filter((theme) => theme.id === filter) : THEMES).map((theme) => {
           const entry = counts.get(theme.id)!
           const active = filter === theme.id
           return (
