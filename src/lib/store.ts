@@ -2,6 +2,9 @@ import { useSyncExternalStore } from 'react'
 import { dayKey, daysBetween, countWords } from './format'
 import { NODE_BY_ID } from '../content/nodes'
 import { THEME_BY_ID, type ThemeId } from '../content/taxonomy'
+import { DEFAULT_PALETTE, isPaletteId, type PaletteId } from '../content/palettes'
+import { clearTokenCache } from './tokens'
+import { migrateLegacyState } from './legacy'
 
 export const DAILY_RATION = 12
 export const MAX_REFILLS = 6
@@ -22,14 +25,14 @@ export interface Synapse {
   createdAt: string
 }
 
-export type ContributionKind = 'matiz' | 'card' | 'nota'
+export type ContributionKind = 'nuance' | 'card' | 'note'
 
 export interface Contribution {
   id: string
   nodeId: string
   text: string
   kind: ContributionKind
-  /** Si nació en una tarjeta del ritmo, para no pedirla dos veces. */
+  /** If it was born from a Today card, so we do not ask for it twice. */
   cardId?: string
   createdAt: string
 }
@@ -45,7 +48,7 @@ export interface FeedState {
   day: string
   cardsSeenToday: number
   todayCardIds: string[]
-  repuestosToday: number
+  refillsToday: number
 }
 
 export interface State {
@@ -62,6 +65,7 @@ export interface State {
     introSeen: boolean
     themeFilter: ThemeId | null
     reducedMotion: boolean
+    palette: PaletteId
   }
 }
 
@@ -78,9 +82,9 @@ function defaultState(): State {
     synapses: [],
     contributions: [],
     cardsSeen: [],
-    feed: { day: dayKey(), cardsSeenToday: 0, todayCardIds: [], repuestosToday: 0 },
+    feed: { day: dayKey(), cardsSeenToday: 0, todayCardIds: [], refillsToday: 0 },
     constellation: [],
-    settings: { introSeen: false, themeFilter: null, reducedMotion: false },
+    settings: { introSeen: false, themeFilter: null, reducedMotion: false, palette: DEFAULT_PALETTE },
   }
 }
 
@@ -92,7 +96,7 @@ const strList = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
 
 function normWriting(v: unknown): Writing | null {
-  // Compatibilidad: versiones antiguas guardaban el texto plano.
+  // Compatibility: older versions stored plain text.
   if (typeof v === 'string') {
     const text = v.trim()
     return text ? { text, words: countWords(text), savedAt: new Date().toISOString() } : null
@@ -108,7 +112,7 @@ function normWriting(v: unknown): Writing | null {
   }
 }
 
-/** El estado viene de localStorage o de un respaldo: nunca hay que confiar en su forma. */
+/** State comes from localStorage or from a backup: its shape can never be trusted. */
 function normalizeState(parsed: unknown): State {
   const base = defaultState()
   if (!parsed || typeof parsed !== 'object') return base
@@ -165,7 +169,7 @@ function normalizeState(parsed: unknown): State {
     const nodeId = str(c.nodeId)
     const text = str(c.text).trim()
     if (!NODE_BY_ID.has(nodeId) || !text) continue
-    const kind: ContributionKind = c.kind === 'card' || c.kind === 'nota' ? c.kind : 'matiz'
+    const kind: ContributionKind = c.kind === 'card' || c.kind === 'note' ? c.kind : 'nuance'
     contributions.push({
       id: str(c.id, `c-${nodeId}-${contributions.length}`),
       nodeId,
@@ -181,7 +185,7 @@ function normalizeState(parsed: unknown): State {
     day: /^\d{4}-\d{2}-\d{2}$/.test(str((rawFeed as FeedState).day)) ? str((rawFeed as FeedState).day) : dayKey(),
     cardsSeenToday: Math.max(0, Math.round(num((rawFeed as FeedState).cardsSeenToday))),
     todayCardIds: strList((rawFeed as FeedState).todayCardIds),
-    repuestosToday: Math.min(MAX_REFILLS, Math.max(0, Math.round(num((rawFeed as FeedState).repuestosToday)))),
+    refillsToday: Math.min(MAX_REFILLS, Math.max(0, Math.round(num((rawFeed as FeedState).refillsToday)))),
   })
 
   const rawStreak = p.streak && typeof p.streak === 'object' ? p.streak : {}
@@ -193,10 +197,12 @@ function normalizeState(parsed: unknown): State {
 
   const rawSettings = p.settings && typeof p.settings === 'object' ? p.settings : {}
   const maybeFilter = (rawSettings as State['settings']).themeFilter
+  const maybePalette = (rawSettings as State['settings']).palette
   const settings = {
     introSeen: bool((rawSettings as State['settings']).introSeen),
     themeFilter: typeof maybeFilter === 'string' && maybeFilter in THEME_BY_ID ? (maybeFilter as ThemeId) : null,
     reducedMotion: bool((rawSettings as State['settings']).reducedMotion),
+    palette: isPaletteId(maybePalette) ? maybePalette : DEFAULT_PALETTE,
   }
 
   const constellation = [...new Set(strList(p.constellation).filter((id) => NODE_BY_ID.has(id)))].slice(0, 5)
@@ -219,7 +225,7 @@ function load(): State {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return defaultState()
-    return normalizeState(JSON.parse(raw))
+    return normalizeState(migrateLegacyState(JSON.parse(raw)))
   } catch {
     return defaultState()
   }
@@ -228,17 +234,33 @@ function load(): State {
 function ensureDay(feed: FeedState): FeedState {
   const today = dayKey()
   if (feed.day === today) return feed
-  return { day: today, cardsSeenToday: 0, todayCardIds: [], repuestosToday: 0 }
+  return { day: today, cardsSeenToday: 0, todayCardIds: [], refillsToday: 0 }
 }
 
 let state: State = load()
+
+/* The palette lives in the DOM as `data-palette`; the CSS does the rest. */
+function applyPalette(id: PaletteId) {
+  if (typeof document === 'undefined') return
+  document.documentElement.dataset.palette = id
+  clearTokenCache()
+  const channels = getComputedStyle(document.documentElement).getPropertyValue('--paper-rgb').trim()
+  if (channels) {
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', `rgb(${channels.replace(/\s+/g, ' ')})`)
+  }
+}
+
+applyPalette(state.settings.palette)
+
 const listeners = new Set<() => void>()
 
 function persist() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
   } catch {
-    /* Sin almacenamiento: la sesión sigue en memoria. */
+    /* No storage: the session carries on in memory. */
   }
 }
 
@@ -268,7 +290,7 @@ export function useBrain(): State {
   return useSyncExternalStore(subscribe, getState, getState)
 }
 
-/* ─────────────────────────── Acciones ─────────────────────────── */
+/* ─────────────────────────── Actions ──────────────────────────── */
 
 function touchStreak(draft: State) {
   const today = dayKey()
@@ -295,7 +317,7 @@ export function markUnitRead(nodeId: string, unitId: string) {
     if (!p.openedAt) p.openedAt = new Date().toISOString()
     if (!p.unitsRead.includes(unitId)) {
       p.unitsRead.push(unitId)
-      draft.feed.repuestosToday = Math.min(MAX_REFILLS, draft.feed.repuestosToday + 1)
+      draft.feed.refillsToday = Math.min(MAX_REFILLS, draft.feed.refillsToday + 1)
     }
     draft.nodes[nodeId] = p
     touchStreak(draft)
@@ -337,7 +359,7 @@ export function setNote(nodeId: string, note: string) {
 export function addContribution(
   nodeId: string,
   text: string,
-  kind: ContributionKind = 'matiz',
+  kind: ContributionKind = 'nuance',
   cardId?: string,
 ) {
   const clean = text.trim()
@@ -354,7 +376,7 @@ export function addContribution(
     const p = draft.nodes[nodeId] ?? emptyNode()
     if (!p.openedAt) p.openedAt = new Date().toISOString()
     draft.nodes[nodeId] = p
-    if (kind === 'card') draft.feed.repuestosToday = Math.min(MAX_REFILLS, draft.feed.repuestosToday + 1)
+    if (kind === 'card') draft.feed.refillsToday = Math.min(MAX_REFILLS, draft.feed.refillsToday + 1)
     touchStreak(draft)
   })
 }
@@ -399,7 +421,7 @@ export function registerCardView(cardId: string) {
   update((draft) => {
     if (draft.feed.todayCardIds.includes(cardId)) return
     draft.feed.todayCardIds.push(cardId)
-    // Si la ración ya se cerró, la tarjeta no se cobra: solo queda vista.
+    // If the ration is already closed, the card is not charged: it only counts as seen.
     if (rationLeft(draft) > 0) draft.feed.cardsSeenToday += 1
     if (!draft.cardsSeen.includes(cardId)) draft.cardsSeen.push(cardId)
   })
@@ -431,6 +453,13 @@ export function markIntroSeen() {
   })
 }
 
+export function setPalette(id: PaletteId) {
+  applyPalette(id)
+  update((draft) => {
+    draft.settings.palette = id
+  })
+}
+
 export function setReducedMotion(value: boolean) {
   update((draft) => {
     draft.settings.reducedMotion = value
@@ -445,22 +474,24 @@ export function importJSON(raw: string): { ok: boolean; message: string } {
   try {
     const parsed = JSON.parse(raw) as Partial<State>
     if (!parsed || typeof parsed !== 'object' || !parsed.nodes || typeof parsed.nodes !== 'object') {
-      return { ok: false, message: 'El archivo no parece un respaldo de BrainHive.' }
+      return { ok: false, message: 'That file does not look like a BrainHive backup.' }
     }
-    const merged = normalizeState(parsed)
+    const merged = normalizeState(migrateLegacyState(parsed))
     commit(merged)
-    return { ok: true, message: 'Respaldo restaurado.' }
+    return { ok: true, message: 'Backup restored.' }
   } catch {
-    return { ok: false, message: 'No pudimos leer el archivo.' }
+    return { ok: false, message: 'We could not read that file.' }
   }
 }
 
 export function resetAll() {
-  commit(defaultState())
+  const next = defaultState()
+  applyPalette(next.settings.palette)
+  commit(next)
 }
 
 export function rationLeft(s: State): number {
-  return Math.max(0, DAILY_RATION + s.feed.repuestosToday - s.feed.cardsSeenToday)
+  return Math.max(0, DAILY_RATION + s.feed.refillsToday - s.feed.cardsSeenToday)
 }
 
 export function nodeProgress(s: State, nodeId: string): NodeProgress {

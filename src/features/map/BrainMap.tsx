@@ -5,14 +5,15 @@ import type { State } from '../../lib/store'
 import { setThemeFilter, toggleConstellation } from '../../lib/store'
 import { masteryOf } from '../../lib/derive'
 import { navigate } from '../../lib/router'
-import { BRAIN_OUTLINE, SULCI } from '../../lib/brain'
+import { BRAIN_OUTLINE } from '../../lib/brain'
 import { mapLabel } from '../../content/mapLabels'
-import { HEX_PATH, HEX_PATH_GHOST, HEX_PATH_INNER, HEX_SIZE, U, buildLayout } from './layout'
-import { Honey, IconClose } from '../../components/Icons'
+import { token, withAlpha } from '../../lib/tokens'
+import { inkHex, inkTint, inkVar } from '../../lib/inks'
+import { HEX_PATH, HEX_PATH_INNER, HEX_SIZE, U, buildLayout } from './layout'
+import { Honey, IconClose, IconFit, IconMinus, IconPlus } from '../../components/Icons'
 import '../../styles/map.css'
 
 const LAYOUT = buildLayout(NODES)
-export const MAP_CELLS = LAYOUT.cells.length
 const SIZE = HEX_SIZE
 const INNER_WIDTH = Math.sqrt(3) * SIZE * 0.92
 
@@ -33,7 +34,7 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value))
 }
 
-/** Dos líneas equilibradas; si hay una sola palabra, una sola línea. */
+/** Two balanced lines; if there is a single word, a single line. */
 function wrapTitle(title: string): string[] {
   const words = title.split(' ')
   if (words.length < 2) return [title]
@@ -160,7 +161,7 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
 
   useEffect(() => () => cancelAnim(), [cancelAnim])
 
-  // Al filtrar un lóbulo, el mapa viaja hasta él. "Ver todos" vuelve al encuadre.
+  // When filtering a lobe, the map travels to it. "Show all" returns to the framing.
   useEffect(() => {
     if (!filter) {
       const v = viewRef.current
@@ -280,7 +281,7 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
         {LAYOUT.cells.map((cell) => {
           const node = cell.nodeId ? NODE_BY_ID.get(cell.nodeId) : undefined
           const theme = THEME_BY_ID[cell.theme]
-          const color = theme?.color ?? '#777'
+          const color = theme ? inkHex(theme.id) : token('--ink-4')
           const level = node ? masteryOf(state, node) : 0
           const isSelected = Boolean(node && node.id === selectedId)
           const isNeighbor =
@@ -327,28 +328,32 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
                   : undefined
               }
             >
-              <title>{node ? `${node.title} — ${theme?.name}` : `${theme?.name} — sin cartografiar`}</title>
+              <title>{node ? `${node.title} — ${theme?.name}` : `${theme?.name} — uncharted`}</title>
               <path
                 d={HEX_PATH}
-                fill={node ? tint(color, 0.24 + level * 0.02) : tint(color, 0.07)}
+                fill={node ? tint(color, 0.2 + level * 0.02) : tint(color, 0.045)}
                 stroke={
-                  cell.edge ? tint(color, 0.68) : node ? 'rgba(33,27,21,.34)' : 'rgba(33,27,21,.14)'
+                  cell.edge
+                    ? tint(color, 0.6)
+                    : node
+                      ? tint(color, 0.45)
+                      : token('--line-soft')
                 }
-                strokeWidth={cell.edge ? 1.1 : node ? 0.85 : 0.6}
+                strokeWidth={cell.edge ? 1.1 : node ? 1 : 0.4}
                 vectorEffect="non-scaling-stroke"
               />
               {node && level > 0 && (
                 <g clipPath="url(#hexclip)">
-                  <rect x={-SIZE} y={SIZE - fillH} width={SIZE * 2} height={fillH} fill={tint(color, 0.5)} />
+                  <rect x={-SIZE} y={SIZE - fillH} width={SIZE * 2} height={fillH} fill={tint(color, 0.36)} />
                   <rect x={-SIZE} y={SIZE - fillH - 0.4} width={SIZE * 2} height={0.4} fill={tint(color, 0.9)} />
                 </g>
               )}
               {!node && (
                 <path
-                  d={HEX_PATH_GHOST}
+                  d={HEX_PATH}
                   fill="none"
-                  stroke={tint(color, 0.3)}
-                  strokeWidth={0.55}
+                  stroke={tint(color, 0.22)}
+                  strokeWidth={0.4}
                   vectorEffect="non-scaling-stroke"
                 />
               )}
@@ -356,7 +361,7 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
                 <path
                   d={HEX_PATH_INNER}
                   fill="none"
-                  stroke={isSelected ? '#a32e2b' : tint(color, 0.45)}
+                  stroke={isSelected ? token('--accent') : tint(color, 0.4)}
                   strokeWidth={isSelected ? 1.3 : 0.6}
                   vectorEffect="non-scaling-stroke"
                 />
@@ -365,7 +370,7 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
                 <path
                   d={HEX_PATH}
                   fill="none"
-                  stroke="#a32e2b"
+                  stroke={token('--accent')}
                   strokeWidth={2}
                   vectorEffect="non-scaling-stroke"
                 />
@@ -374,7 +379,7 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
                 <path
                   d={HEX_PATH_INNER}
                   fill="none"
-                  stroke="#211b15"
+                  stroke={token('--ink')}
                   strokeWidth={0.9}
                   strokeDasharray="3 2.4"
                   vectorEffect="non-scaling-stroke"
@@ -390,8 +395,8 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
 
   const vb = vbFor(view)
   const displayScale = Math.min(box.w / vb.w, box.h / vb.h)
-  const showLabels = view.k >= 1.9
-  const showThemeLabels = !showLabels && box.w >= 700
+  const showLabels = view.k >= 1.55
+  const showThemeLabels = !showLabels
 
   return (
     <div ref={wrapRef} className={`brainmap${filter ? ' has-filter' : ''}`}>
@@ -414,43 +419,16 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
           <clipPath id="brainclip">
             <path d={OUTLINE_PATH} />
           </clipPath>
-          <pattern id="mapdots" width="3.4" height="3.4" patternUnits="userSpaceOnUse">
-            <circle cx="0.7" cy="0.7" r="0.2" fill="rgba(33,27,21,.16)" />
-          </pattern>
         </defs>
 
-        <rect
-          x={LAYOUT.bounds.x}
-          y={LAYOUT.bounds.y}
-          width={LAYOUT.bounds.w}
-          height={LAYOUT.bounds.h}
-          fill="url(#mapdots)"
-          opacity="0.45"
-        />
-
-        <path d={OUTLINE_PATH} fill="rgba(33,27,21,.055)" transform="translate(0 3.4)" />
+        <path d={OUTLINE_PATH} fill={token('--wash')} transform="translate(0 3.4)" />
 
         {cellNodes}
-
-        <g className="sulci" aria-hidden="true">
-          {SULCI.map((d) => (
-            <path
-              key={d}
-              d={d}
-              transform="scale(0.01)"
-              fill="none"
-              stroke="rgba(33,27,21,.16)"
-              strokeWidth={0.9}
-              vectorEffect="non-scaling-stroke"
-              strokeLinecap="round"
-            />
-          ))}
-        </g>
 
         <path
           d={OUTLINE_PATH}
           fill="none"
-          stroke="rgba(33,27,21,.5)"
+          stroke={token('--line-strong')}
           strokeWidth={1.1}
           vectorEffect="non-scaling-stroke"
         />
@@ -464,7 +442,7 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
                 transform={`translate(${theme.anchor[0] * U} ${theme.anchor[1] * U})`}
                 role="button"
                 tabIndex={0}
-                aria-label={`Ver el lóbulo ${theme.name}`}
+                aria-label={`View the ${theme.name} lobe`}
                 onClick={(event) => {
                   event.stopPropagation()
                   setThemeFilter(theme.id)
@@ -479,18 +457,16 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
                 <text
                   textAnchor="middle"
                   dominantBaseline="middle"
-                  fill={theme.color}
-                  opacity={0.82}
+                  fill={inkHex(theme.id)}
+                  opacity={1}
                   paintOrder="stroke"
-                  stroke="rgba(240,231,213,.92)"
-                  strokeWidth={2.8 / displayScale}
+                  stroke={withAlpha('--paper-light-rgb', 0.92)}
+                  strokeWidth={3.4 / displayScale}
                   strokeLinejoin="round"
                   style={{
-                    fontFamily: 'var(--mono)',
-                    fontWeight: 500,
-                    fontSize: 11.5 / displayScale,
-                    letterSpacing: '0.16em',
-                    textTransform: 'uppercase',
+                    fontFamily: 'var(--font)',
+                    fontWeight: 600,
+                    fontSize: 14 / displayScale,
                   }}
                 >
                   {theme.name}
@@ -500,8 +476,8 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
           </g>
         )}
 
-        {/* Las etiquetas viven fuera del recorte: si una celda del borde se corta,
-            el nombre sigue completo. Se desplazan apenas hacia el centro. */}
+        {/* Labels live outside the clip: if a cell on the border gets cut,
+            the name stays whole. They shift just slightly towards the centre. */}
         {showLabels &&
           LAYOUT.cells.map((cell) => {
             const node = cell.nodeId ? NODE_BY_ID.get(cell.nodeId) : undefined
@@ -510,8 +486,10 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
             const level = masteryOf(state, node)
             const parts = wrapTitle(mapLabel(node))
             const maxLen = Math.max(...parts.map((p) => p.length))
-            const baseSize = Math.min(SIZE * 0.34, (INNER_WIDTH * 0.94) / (maxLen * 0.6))
-            const fontSize = Math.max(baseSize, Math.min(8 / displayScale, SIZE * 0.9))
+            // A hair more room per character than the old 500 weight: semibold is wider.
+            const baseSize = Math.min(SIZE * 0.34, (INNER_WIDTH * 0.94) / (maxLen * 0.64))
+            const fontSize = Math.max(baseSize, Math.min(14 / displayScale, SIZE * 0.9))
+            const solid = level >= 3
             const dist = Math.hypot(cell.x, cell.y) || 1
             const inset = cell.outer ? Math.min(SIZE * 0.48, dist) : 0
             const tx = cell.x - (cell.x / dist) * inset
@@ -526,17 +504,19 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
                 <text
                   textAnchor="middle"
                   dominantBaseline="middle"
-                  fill={level >= 3 ? '#f8f1e3' : '#2b241d'}
+                  fill={solid ? token('--paper-light') : inkHex(cell.theme)}
                   paintOrder="stroke"
-                  stroke={level >= 3 ? tint(THEME_BY_ID[cell.theme].color, 0.95) : 'rgba(240,231,213,.92)'}
-                  strokeWidth={2.2 / displayScale}
+                  stroke={
+                    solid
+                      ? inkTint(cell.theme, 0.95)
+                      : withAlpha('--paper-light-rgb', 0.92)
+                  }
+                  strokeWidth={2.4 / displayScale}
                   strokeLinejoin="round"
                   style={{
-                    fontFamily: 'var(--sans)',
-                    fontWeight: 500,
+                    fontFamily: 'var(--font)',
+                    fontWeight: 600,
                     fontSize,
-                    letterSpacing: '0.02em',
-                    textTransform: 'uppercase',
                   }}
                 >
                   {parts.map((line, i) => (
@@ -551,11 +531,11 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
       </svg>
 
       <div className="brainmap__controls">
-        <button className="mapbtn" onClick={() => centerZoom(1.35)} aria-label="Acercar">
-          +
+        <button className="mapbtn" onClick={() => centerZoom(1.35)} aria-label="Zoom in" title="Zoom in">
+          <IconPlus size={17} />
         </button>
-        <button className="mapbtn" onClick={() => centerZoom(1 / 1.35)} aria-label="Alejar">
-          −
+        <button className="mapbtn" onClick={() => centerZoom(1 / 1.35)} aria-label="Zoom out" title="Zoom out">
+          <IconMinus size={17} />
         </button>
         <button
           className="mapbtn"
@@ -563,17 +543,12 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
             cancelAnim()
             setView(HOME_VIEW)
           }}
-          aria-label="Encuadrar"
+          aria-label="Fit to view"
+          title="Fit to view"
         >
-          ⤢
+          <IconFit size={17} />
         </button>
       </div>
-
-      {showLabels ? (
-        <p className="brainmap__hint">Arrastra · rueda o pinza · doble clic para entrar</p>
-      ) : (
-        <p className="brainmap__hint">Acerca el mapa o elige un lóbulo para leer los nombres</p>
-      )}
     </div>
   )
 }
@@ -590,7 +565,7 @@ export function NodeSheet({ nodeId, state, onClose }: { nodeId: string; state: S
   const backlinks = NODES.filter((n) => n.links.some((l) => l.node === node.id)).slice(0, 3)
 
   return (
-    <aside className="sheet" style={{ '--theme': theme.color } as React.CSSProperties}>
+    <aside className="sheet" style={{ '--theme': inkVar(theme.id) } as React.CSSProperties}>
       <div className="sheet__head">
         <div className="themebar">
           <span className="themebar__dot" />
@@ -600,7 +575,7 @@ export function NodeSheet({ nodeId, state, onClose }: { nodeId: string; state: S
             {theme.subthemes.find((s) => s.id === node.subtheme)?.name}
           </span>
         </div>
-        <button className="sheet__close" onClick={onClose} aria-label="Cerrar">
+        <button className="sheet__close" onClick={onClose} aria-label="Close">
           <IconClose size={15} />
         </button>
       </div>
@@ -609,7 +584,6 @@ export function NodeSheet({ nodeId, state, onClose }: { nodeId: string; state: S
 
       <div className="sheet__level">
         <Honey level={level} size="lg" />
-        <span className="tiny">{level === 0 ? 'sin abrir' : `${level} / 5 de profundidad`}</span>
       </div>
 
       <p className="sheet__thesis">{node.thesis}</p>
@@ -617,42 +591,42 @@ export function NodeSheet({ nodeId, state, onClose }: { nodeId: string; state: S
       <div className="sheet__stats">
         <div>
           <b>{node.units.length}</b>
-          <span>unidades</span>
+          <span>units</span>
         </div>
         <div>
           <b>{node.exercises.length}</b>
-          <span>prácticas</span>
+          <span>practices</span>
         </div>
         <div>
           <b>{node.minutes}′</b>
-          <span>de lectura</span>
+          <span>of reading</span>
         </div>
       </div>
 
       <div className="sheet__actions">
         <button className="btn btn--primary" onClick={() => navigate({ name: 'node', id: node.id })}>
-          Entrar en el nodo
+          Enter the node
         </button>
         <button
           className={`btn btn--ghost${inConstellation ? ' is-on' : ''}`}
           onClick={() => toggleConstellation(node.id)}
           aria-pressed={inConstellation}
         >
-          {inConstellation ? 'En tu constelación' : 'A la constelación'}
+          {inConstellation ? 'In your constellation' : 'To the constellation'}
         </button>
       </div>
 
       <div className="sheet__links">
         <div className="sheet__label">
-          <span className="eyebrow">Conexiones</span>
-          <span className="tiny">{links.length + backlinks.length}</span>
+          <span className="meta">Connections</span>
+          <span className="meta">{links.length + backlinks.length}</span>
         </div>
         {links.map(({ node: other, why }) => (
           <button
             key={other!.id}
             className="sheet__link"
             onClick={() => navigate({ name: 'node', id: other!.id })}
-            style={{ '--link': THEME_BY_ID[other!.theme].color } as React.CSSProperties}
+            style={{ '--link': inkVar(other!.theme) } as React.CSSProperties}
           >
             <span className="sheet__link-title">{other!.title}</span>
             <span className="sheet__link-why">{why}</span>
@@ -663,11 +637,11 @@ export function NodeSheet({ nodeId, state, onClose }: { nodeId: string; state: S
             key={other.id}
             className="sheet__link"
             onClick={() => navigate({ name: 'node', id: other.id })}
-            style={{ '--link': THEME_BY_ID[other.theme].color } as React.CSSProperties}
+            style={{ '--link': inkVar(other.theme) } as React.CSSProperties}
           >
             <span className="sheet__link-title">{other.title}</span>
             <span className="sheet__link-why">
-              {other.links.find((l) => l.node === node.id)?.why ?? 'Teje hacia este nodo.'}
+              {other.links.find((l) => l.node === node.id)?.why ?? 'Weaves towards this node.'}
             </span>
           </button>
         ))}
@@ -689,10 +663,12 @@ export function ThemeRail({
   return (
     <div className="rail">
       <div className="rail__head">
-        <span className="eyebrow">{filter ? 'Lóbulo activo' : 'Lóbulos'}</span>
-        <button className={`rail__all${filter === null ? ' is-active' : ''}`} onClick={() => onFilter(null)}>
-          {filter ? 'Ver todos' : 'Todo'}
-        </button>
+        <span className="rail__title">Areas</span>
+        {filter && (
+          <button className="rail__all" onClick={() => onFilter(null)}>
+            All
+          </button>
+        )}
       </div>
       <div className="rail__list">
         {(filter ? THEMES.filter((theme) => theme.id === filter) : THEMES).map((theme) => {
@@ -702,7 +678,7 @@ export function ThemeRail({
             <button
               key={theme.id}
               className={`rail__item${active ? ' is-active' : ''}`}
-              style={{ '--theme': theme.color } as React.CSSProperties}
+              style={{ '--theme': inkVar(theme.id) } as React.CSSProperties}
               onClick={() => onFilter(active ? null : theme.id)}
               aria-pressed={active}
             >
@@ -717,7 +693,7 @@ export function ThemeRail({
       </div>
       {filter && (
         <div className="rail__subs">
-          <span className="eyebrow">Subtemáticas</span>
+          <span className="meta">Subthemes</span>
           {THEME_BY_ID[filter].subthemes.map((sub) => {
             const node = nodesOfSubtheme(filter, sub.id)[0]
             if (!node) return null
@@ -731,10 +707,20 @@ export function ThemeRail({
         </div>
       )}
       {!filter && (
-        <p className="rail__note">
-          Cada hexágono es un área de conocimiento. El color indica su lóbulo; la miel, cuánto la has trabajado. Las
-          celdas sin nombre son territorio sin cartografiar.
-        </p>
+        <div className="rail__legend">
+          <span>
+            <svg viewBox="0 0 12 14" aria-hidden="true">
+              <path d="M6 1 11 3.85v6.3L6 13 1 10.15v-6.3Z" fill="currentColor" />
+            </svg>
+            with node
+          </span>
+          <span>
+            <svg viewBox="0 0 12 14" aria-hidden="true">
+              <path d="M6 1 11 3.85v6.3L6 13 1 10.15v-6.3Z" fill="none" stroke="currentColor" strokeWidth="1" />
+            </svg>
+            uncharted
+          </span>
+        </div>
       )}
     </div>
   )
@@ -744,13 +730,13 @@ export function ThemeChips({ filter, onFilter }: { filter: ThemeId | null; onFil
   return (
     <div className="railmobile">
       <button className={`chip${filter === null ? ' is-active' : ''}`} onClick={() => onFilter(null)}>
-        Todo
+        All
       </button>
       {THEMES.map((theme) => (
         <button
           key={theme.id}
           className={`chip${filter === theme.id ? ' is-active' : ''}`}
-          style={{ '--theme': theme.color } as React.CSSProperties}
+          style={{ '--theme': inkVar(theme.id) } as React.CSSProperties}
           onClick={() => onFilter(filter === theme.id ? null : theme.id)}
         >
           <span className="chip__dot" />

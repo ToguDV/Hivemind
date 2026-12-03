@@ -1,12 +1,13 @@
 /**
- * Geometría del cerebro.
+ * Brain geometry.
  *
- * El mapa no es una ilustración: es un corte lateral del encéfalo construido
- * con una curva cerrada (perfil) y un surco interior. Todo el panal se coloca
- * dentro de esa silueta, así que el conjunto de nodos *es* el cerebro.
+ * The map is not an illustration: it is a lateral section of the brain
+ * built from a closed curve (outline) and an inner sulcus. The whole
+ * honeycomb is placed inside that silhouette, so the set of nodes *is*
+ * the brain.
  *
- * Coordenadas normalizadas: x crece hacia occipital (derecha),
- * y crece hacia abajo. El frontal queda a la izquierda.
+ * Normalised coordinates: x grows towards occipital (right),
+ * y grows downwards. The frontal lobe stays on the left.
  */
 
 type Pt = [number, number]
@@ -81,22 +82,12 @@ export function pointInPolygon(x: number, y: number, poly: Pt[]): boolean {
 }
 
 /**
- * La silueta es una máscara continua: el panal se recorta contra ella.
- * Los surcos se dibujan aparte, como grabado anatómico, para no abrir huecos
- * en la retícula.
+ * The silhouette is a continuous mask: the honeycomb is clipped against
+ * it, so there are no holes in the grid.
  */
 export function insideBrain(x: number, y: number): boolean {
   return pointInPolygon(x, y, BRAIN_OUTLINE)
 }
-
-/** Surcos decorativos, en coordenadas normalizadas. */
-export const SULCI: string[] = [
-  'M-56,22 Q-8,31 36,21',
-  'M2,-64 Q10,-34 5,0',
-  'M-42,38 Q-4,45 30,35',
-  'M-74,-8 Q-52,-2 -34,8',
-  'M44,-18 Q52,-2 48,12',
-]
 
 export function brainSvgPath(): string {
   return (
@@ -104,5 +95,5 @@ export function brainSvgPath(): string {
   )
 }
 
-/** Caja de la silueta, para encuadrar el mapa. */
+/** Bounds of the silhouette, to frame the map. */
 export const BRAIN_BOUNDS = { minX: -0.97, maxX: 0.92, minY: -0.76, maxY: 0.9 }

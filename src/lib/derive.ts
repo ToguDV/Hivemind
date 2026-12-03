@@ -4,7 +4,7 @@ import type { BrainNode, Exercise } from '../content/types'
 import { dayKey } from './format'
 import { rationLeft, type State } from './store'
 
-/* ───────────────────── Progreso y dominio ───────────────────── */
+/* ──────────────────── Progress and mastery ──────────────────── */
 
 export function masteryOf(state: State, node: BrainNode): number {
   const p = state.nodes[node.id]
@@ -23,12 +23,12 @@ export function masteryOf(state: State, node: BrainNode): number {
 }
 
 export const MASTERY_LABELS = [
-  'Sin abrir',
-  'Abierto',
-  'Teoría leída',
-  'Primera práctica',
-  'Práctica completa',
-  'Sintetizado',
+  'Not opened',
+  'Opened',
+  'Theory read',
+  'First practice',
+  'Practice complete',
+  'Synthesised',
 ]
 
 export function masteryCount(state: State): number[] {
@@ -93,7 +93,7 @@ export function statsOf(state: State): Stats {
     ration: {
       left: rationLeft(state),
       used: state.feed.cardsSeenToday,
-      refills: state.feed.repuestosToday,
+      refills: state.feed.refillsToday,
     },
   }
 }
@@ -122,7 +122,7 @@ export function themeProgress(state: State): ThemeProgress[] {
   })
 }
 
-/* ───────────────────────── Tarjetas del feed ───────────────────────── */
+/* ─────────────────────────── Feed cards ─────────────────────────── */
 
 export type FeedCard =
   | { id: string; kind: 'claim'; nodeId: string }
@@ -130,7 +130,7 @@ export type FeedCard =
   | { id: string; kind: 'drill'; nodeId: string; exercise: Exercise }
   | { id: string; kind: 'link'; nodeId: string; otherId: string; why: string }
 
-/** Hash estable para rotar el orden sin azar entre renders. */
+/** Stable hash to rotate the order without randomness between renders. */
 function hash(text: string): number {
   let h = 2166136261
   for (let i = 0; i < text.length; i++) {
@@ -200,7 +200,7 @@ export function buildFeed(state: State, options?: { ignoreConstellation?: boolea
     }
   }
 
-  // La novedad empuja, pero no manda: primero lo que ya empezaste.
+  // Novelty pushes, but does not rule: first, what you already started.
   cards.sort((a, b) => b.score - a.score)
   return cards.map((c) => c.card)
 }
@@ -209,7 +209,7 @@ export function cardNode(card: FeedCard): BrainNode | undefined {
   return NODE_BY_ID.get(card.nodeId)
 }
 
-/** Tarjetas escritas por el usuario en el feed (micro-aportes). */
+/** Cards written by the user in the feed (micro-contributions). */
 export function cardContributionId(card: FeedCard): string {
   return `feed:${card.id}`
 }
@@ -244,7 +244,7 @@ export function recentActivity(state: State, limit = 12): RecentActivity[] {
         id: `w:${nodeId}:${exerciseId}`,
         nodeId,
         kind: 'writing',
-        text: ex?.title ?? 'Práctica',
+        text: ex?.title ?? 'Practice',
         at: writing.savedAt,
       })
     }

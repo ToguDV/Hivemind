@@ -1,12 +1,12 @@
 export type ThemeId =
-  | 'filosofia'
-  | 'historia'
-  | 'ciencia'
-  | 'tecnologia'
-  | 'psicologia'
-  | 'astronomia'
-  | 'arte'
-  | 'matematica'
+  | 'philosophy'
+  | 'history'
+  | 'science'
+  | 'technology'
+  | 'psychology'
+  | 'astronomy'
+  | 'art'
+  | 'mathematics'
 
 export interface Subtheme {
   id: string
@@ -17,137 +17,129 @@ export interface Subtheme {
 export interface Theme {
   id: ThemeId
   name: string
-  /** Nombre en latín, para el aire de atlas. */
+  /** Latin name, for the atlas air. */
   latin: string
-  /** Tinta de la región. Todos los nodos del grupo heredan este color. */
-  color: string
+  /* The region's ink lives in the CSS: --theme-ink-<id>, one per palette.
+     Only the structure stays here; colours are read with lib/inks.ts. */
   tagline: string
-  /** Posición del ancla en el espacio normalizado del cerebro [-1,1]. */
+  /** Anchor position in the brain's normalised space [-1,1]. */
   anchor: [number, number]
-  /** Lado del cerebro donde vive la etiqueta de la región. */
+  /** Side of the brain where the region label lives. */
   labelSide: 'left' | 'right' | 'top' | 'bottom'
   subthemes: Subtheme[]
 }
 
 export const THEMES: Theme[] = [
   {
-    id: 'filosofia',
-    name: 'Filosofía',
+    id: 'philosophy',
+    name: 'Philosophy',
     latin: 'Philosophia',
-    color: '#9A7430',
-    tagline: 'Las preguntas que no se resuelven, se afinan.',
+    tagline: 'Questions that are not solved are sharpened.',
     anchor: [-0.64, -0.2],
     labelSide: 'left',
     subthemes: [
-      { id: 'etica', name: 'Ética', blurb: 'Qué debemos hacer cuando todas las salidas tienen un costo.' },
-      { id: 'metafisica', name: 'Metafísica', blurb: 'Qué hay, qué somos, qué cuenta como real.' },
-      { id: 'epistemologia', name: 'Epistemología', blurb: 'Cómo sabemos lo que creemos saber.' },
-      { id: 'logica', name: 'Lógica', blurb: 'Cómo una razón sostiene a otra sin romperse.' },
+      { id: 'ethics', name: 'Ethics', blurb: 'What we should do when every exit has a cost.' },
+      { id: 'metaphysics', name: 'Metaphysics', blurb: 'What there is, what we are, what counts as real.' },
+      { id: 'epistemology', name: 'Epistemology', blurb: 'How we know what we think we know.' },
+      { id: 'logic', name: 'Logic', blurb: 'How one reason holds another without breaking.' },
     ],
   },
   {
-    id: 'historia',
-    name: 'Historia',
+    id: 'history',
+    name: 'History',
     latin: 'Historia',
-    color: '#6D3B2B',
-    tagline: 'El pasado no pasó: sigue organizando el presente.',
+    tagline: 'The past did not pass: it keeps organising the present.',
     anchor: [-0.4, 0.26],
     labelSide: 'bottom',
     subthemes: [
-      { id: 'revoluciones', name: 'Revoluciones', blurb: 'Los momentos en que una sociedad cambia de régimen.' },
-      { id: 'ideas', name: 'Historia de las ideas', blurb: 'Cómo viaja una idea y cómo muta al viajar.' },
-      { id: 'imperios', name: 'Imperios', blurb: 'Sistemas que administran la diferencia a gran escala.' },
-      { id: 'arqueologia', name: 'Arqueología', blurb: 'Leer el pasado en lo que la gente tiró.' },
+      { id: 'revolutions', name: 'Revolutions', blurb: 'The moments when a society changes its regime.' },
+      { id: 'history-of-ideas', name: 'History of ideas', blurb: 'How an idea travels and how it mutates on the way.' },
+      { id: 'empires', name: 'Empires', blurb: 'Systems that administer difference at great scale.' },
+      { id: 'archaeology', name: 'Archaeology', blurb: 'Reading the past in what people threw away.' },
     ],
   },
   {
-    id: 'ciencia',
-    name: 'Ciencia',
+    id: 'science',
+    name: 'Science',
     latin: 'Scientia',
-    color: '#2B5F7A',
-    tagline: 'Una forma de equivocarse en orden.',
+    tagline: 'A way of being wrong in an orderly fashion.',
     anchor: [0.04, -0.1],
     labelSide: 'top',
     subthemes: [
-      { id: 'metodo', name: 'Método', blurb: 'Convertir una sospecha en algo que puede fallar.' },
-      { id: 'fisica', name: 'Física', blurb: 'Las reglas que no se negocian.' },
-      { id: 'biologia', name: 'Biología', blurb: 'Cómo la materia se vuelve urgente.' },
-      { id: 'neurociencia', name: 'Neurociencia', blurb: 'El tejido que se pregunta por sí mismo.' },
+      { id: 'method', name: 'Method', blurb: 'Turning a suspicion into something that can fail.' },
+      { id: 'physics', name: 'Physics', blurb: 'The rules that are not up for negotiation.' },
+      { id: 'biology', name: 'Biology', blurb: 'How matter becomes urgent.' },
+      { id: 'neuroscience', name: 'Neuroscience', blurb: 'The tissue that asks about itself.' },
     ],
   },
   {
-    id: 'tecnologia',
-    name: 'Tecnología',
+    id: 'technology',
+    name: 'Technology',
     latin: 'Ars mechanica',
-    color: '#2C6B5C',
-    tagline: 'Herramientas que reescriben a quien las usa.',
+    tagline: 'Tools that rewrite the people who use them.',
     anchor: [0.42, -0.42],
     labelSide: 'top',
     subthemes: [
-      { id: 'algoritmos', name: 'Algoritmos', blurb: 'Procedimientos que escalan, o que se hunden.' },
-      { id: 'redes', name: 'Redes', blurb: 'Lo que emerge cuando muchas partes se hablan.' },
-      { id: 'materiales', name: 'Materiales', blurb: 'Por qué las cosas aguantan y por qué fallan.' },
-      { id: 'interfaces', name: 'Interfaces', blurb: 'El punto donde una intención se vuelve gesto.' },
+      { id: 'algorithms', name: 'Algorithms', blurb: 'Procedures that scale, or that sink.' },
+      { id: 'networks', name: 'Networks', blurb: 'What emerges when many parts talk to each other.' },
+      { id: 'materials', name: 'Materials', blurb: 'Why things hold up and why they fail.' },
+      { id: 'interfaces', name: 'Interfaces', blurb: 'The point where an intention becomes a gesture.' },
     ],
   },
   {
-    id: 'psicologia',
-    name: 'Psicología',
+    id: 'psychology',
+    name: 'Psychology',
     latin: 'Psychologia',
-    color: '#A05268',
-    tagline: 'La maquinaria de la experiencia, vista desde dentro.',
+    tagline: 'The machinery of experience, seen from the inside.',
     anchor: [0.12, 0.3],
     labelSide: 'bottom',
     subthemes: [
-      { id: 'atencion', name: 'Atención', blurb: 'El recurso más disputado de tu vida.' },
-      { id: 'memoria', name: 'Memoria', blurb: 'Reconstruir el pasado cada vez que lo visitas.' },
-      { id: 'emocion', name: 'Emoción', blurb: 'Señales corporales con consecuencias sociales.' },
-      { id: 'aprendizaje', name: 'Aprendizaje', blurb: 'Cómo un error cambia el siguiente intento.' },
+      { id: 'attention', name: 'Attention', blurb: 'The most contested resource of your life.' },
+      { id: 'memory', name: 'Memory', blurb: 'Reconstructing the past every time you visit it.' },
+      { id: 'emotion', name: 'Emotion', blurb: 'Bodily signals with social consequences.' },
+      { id: 'learning', name: 'Learning', blurb: 'How an error changes the next attempt.' },
     ],
   },
   {
-    id: 'astronomia',
-    name: 'Astronomía',
+    id: 'astronomy',
+    name: 'Astronomy',
     latin: 'Astronomia',
-    color: '#33407E',
-    tagline: 'Escala grande, humildad grande.',
+    tagline: 'Large scale, large humility.',
     anchor: [0.68, 0.04],
     labelSide: 'right',
     subthemes: [
-      { id: 'cosmologia', name: 'Cosmología', blurb: 'La historia del universo contada por su luz.' },
-      { id: 'astrofisica', name: 'Astrofísica', blurb: 'Deducir lo lejano a partir de lo mínimo.' },
-      { id: 'astrobiologia', name: 'Astrobiología', blurb: 'Dónde podría haber vida, y cómo sabríamos.' },
-      { id: 'exploracion', name: 'Exploración', blurb: 'Ingeniería del viaje y del aislamiento.' },
+      { id: 'cosmology', name: 'Cosmology', blurb: 'The history of the universe told by its light.' },
+      { id: 'astrophysics', name: 'Astrophysics', blurb: 'Deducing the distant from the minimal.' },
+      { id: 'astrobiology', name: 'Astrobiology', blurb: 'Where life might exist, and how we would know.' },
+      { id: 'exploration', name: 'Exploration', blurb: 'The engineering of travel and of isolation.' },
     ],
   },
   {
-    id: 'arte',
-    name: 'Arte',
+    id: 'art',
+    name: 'Art',
     latin: 'Artes',
-    color: '#7A3F8C',
-    tagline: 'Formas que piensan antes que las palabras.',
+    tagline: 'Forms that think before words do.',
     anchor: [0.42, 0.34],
     labelSide: 'bottom',
     subthemes: [
-      { id: 'escultura', name: 'Escultura', blurb: 'Masa, vacío y peso en el espacio real.' },
-      { id: 'pintura', name: 'Pintura', blurb: 'Construir una mirada sobre una superficie plana.' },
-      { id: 'arquitectura', name: 'Arquitectura', blurb: 'Organizar el cuerpo y la luz de otros.' },
-      { id: 'musica', name: 'Música', blurb: 'El arte de administrar la expectativa.' },
+      { id: 'sculpture', name: 'Sculpture', blurb: 'Mass, void and weight in real space.' },
+      { id: 'painting', name: 'Painting', blurb: 'Building a gaze on a flat surface.' },
+      { id: 'architecture', name: 'Architecture', blurb: 'Organising other people\'s bodies and light.' },
+      { id: 'music', name: 'Music', blurb: 'The art of managing expectation.' },
     ],
   },
   {
-    id: 'matematica',
-    name: 'Matemática',
+    id: 'mathematics',
+    name: 'Mathematics',
     latin: 'Mathematica',
-    color: '#5C6B33',
-    tagline: 'Estructuras que sobreviven a cualquier universo.',
+    tagline: 'Structures that survive any universe.',
     anchor: [-0.14, -0.55],
     labelSide: 'top',
     subthemes: [
-      { id: 'geometria', name: 'Geometría', blurb: 'Qué cambia y qué se conserva al transformar.' },
-      { id: 'probabilidad', name: 'Probabilidad', blurb: 'Medir la ignorancia con precisión.' },
-      { id: 'caos', name: 'Caos', blurb: 'Determinismo que no se puede predecir.' },
-      { id: 'prueba', name: 'Prueba', blurb: 'Hacer que una verdad sea inevitable.' },
+      { id: 'geometry', name: 'Geometry', blurb: 'What changes and what is preserved under transformation.' },
+      { id: 'probability', name: 'Probability', blurb: 'Measuring ignorance with precision.' },
+      { id: 'chaos', name: 'Chaos', blurb: 'Determinism that cannot be predicted.' },
+      { id: 'proof', name: 'Proof', blurb: 'Making a truth inevitable.' },
     ],
   },
 ]
@@ -162,7 +154,7 @@ export function subthemeName(theme: ThemeId, subthemeId: string): string {
   return THEME_BY_ID[theme]?.subthemes.find((s) => s.id === subthemeId)?.name ?? subthemeId
 }
 
-/** Mezcla un color hex con transparencia para tintas de atlas. */
+/** Mixes a hex colour with transparency, for atlas inks. */
 export function tint(hex: string, alpha: number): string {
   const n = parseInt(hex.replace('#', ''), 16)
   const r = (n >> 16) & 255

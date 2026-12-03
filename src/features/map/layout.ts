@@ -2,7 +2,7 @@ import { insideBrain, BRAIN_BOUNDS } from '../../lib/brain'
 import { THEMES, type Theme, type ThemeId } from '../../content/taxonomy'
 import type { BrainNode } from '../../content/types'
 
-/** Unidades de dibujo: 1 unidad = 0.01 del espacio normalizado del cerebro. */
+/** Drawing units: 1 unit = 0.01 of the brain's normalised space. */
 export const U = 100
 export const HEX_SIZE = 9.6 / Math.sqrt(10)
 const SIZE = HEX_SIZE
@@ -23,9 +23,9 @@ export interface Cell {
   subtheme: string
   nodeId?: string
   neighbors: string[]
-  /** La celda toca otra temática: sirve para dibujar el lóbulo. */
+  /** The cell touches another theme: used to draw the lobe. */
   edge: boolean
-  /** La celda está en el contorno de la silueta (no tiene los seis vecinos). */
+  /** The cell is on the outline of the silhouette (it lacks some of its six neighbours). */
   outer: boolean
 }
 
@@ -43,7 +43,7 @@ export interface Layout {
   hexPath: string
 }
 
-/** Trazo de un hexágono de punta arriba, centrado en 0,0. */
+/** Path of a pointy-top hexagon, centred at 0,0. */
 export function hexPath(size = SIZE, inset = 0): string {
   const s = size - inset
   const pts: string[] = []
@@ -56,7 +56,6 @@ export function hexPath(size = SIZE, inset = 0): string {
 
 export const HEX_PATH = hexPath()
 export const HEX_PATH_INNER = hexPath(SIZE, SIZE * 0.057)
-export const HEX_PATH_GHOST = hexPath(SIZE, SIZE * 0.27)
 
 const DIRS: Array<[number, number]> = [
   [1, 0],
@@ -77,7 +76,7 @@ function nearestTheme(x: number, y: number): Theme {
   for (const t of THEMES) {
     const dx = x - t.anchor[0] * U
     const dy = y - t.anchor[1] * U
-    // distancia algo estirada en x: el cerebro es más ancho que alto
+    // distance stretched a little on x: the brain is wider than it is tall
     const d = dx * dx * 0.85 + dy * dy * 1.25
     if (d < bestD) {
       bestD = d
@@ -88,9 +87,8 @@ function nearestTheme(x: number, y: number): Theme {
 }
 
 /**
- * Reparte las celdas de una región en 4 sectores angulares contiguos y
- * balanceados. Así cada subtemática ocupa una franja, como las circunvoluciones
- * de un lóbulo.
+ * Splits a region's cells into 4 contiguous, balanced angular sectors.
+ * That way each subtheme occupies a strip, like the gyri of a lobe.
  */
 function splitByAngle(cells: Cell[], theme: Theme): void {
   const ax = theme.anchor[0] * U
@@ -136,7 +134,7 @@ export function buildLayout(nodes: BrainNode[]): Layout {
     c.neighbors = DIRS.map(([dq, dr]) => keyOf(c.q + dq, c.r + dr)).filter((k) => byKey.has(k))
   }
 
-  // Regiones y subtemáticas
+  // Regions and subthemes
   const byTheme = new Map<ThemeId, Cell[]>()
   for (const c of cells) {
     const list = byTheme.get(c.theme) ?? []
@@ -151,7 +149,7 @@ export function buildLayout(nodes: BrainNode[]): Layout {
     regions.push({ theme, cells: list })
   }
 
-  // Marcamos el borde de cada lóbulo (vecino ausente o de otra temática).
+  // We mark the border of each lobe (missing neighbour or one from another theme).
   for (const cell of cells) {
     cell.outer = cell.neighbors.length < 6
     cell.edge =
@@ -162,8 +160,8 @@ export function buildLayout(nodes: BrainNode[]): Layout {
       })
   }
 
-  // Reparto de nodos: el nodo insignia ocupa el corazón del lóbulo; los demás
-  // buscan el centro de su propia circunvolución.
+  // Node allocation: the flagship node takes the heart of the lobe; the rest
+  // look for the centre of their own gyrus.
   const nodeCell = new Map<string, Cell>()
   const used = new Set<string>()
   for (const theme of THEMES) {
@@ -174,7 +172,7 @@ export function buildLayout(nodes: BrainNode[]): Layout {
     if (!themeCells.length) continue
     const ax = theme.anchor[0] * U
     const ay = theme.anchor[1] * U
-    const flagship = themeNodes.find((n) => n.tier === 'leccion') ?? themeNodes[0]
+    const flagship = themeNodes.find((n) => n.tier === 'lesson') ?? themeNodes[0]
     const centerCell = themeCells.reduce((best, c) =>
       (c.x - ax) ** 2 + (c.y - ay) ** 2 < (best.x - ax) ** 2 + (best.y - ay) ** 2 ? c : best,
     )

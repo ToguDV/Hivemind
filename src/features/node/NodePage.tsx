@@ -1,46 +1,63 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { NODES, NODE_BY_ID, getNode } from '../../content/nodes'
-import { THEME_BY_ID, tint } from '../../content/taxonomy'
+import { THEME_BY_ID } from '../../content/taxonomy'
 import type { BrainNode, Exercise, Unit } from '../../content/types'
 import { useBrain, addContribution, addSynapse, markUnitRead, removeContribution, removeSynapse, saveWriting, setNote, toggleConstellation, unmarkUnitRead, visitNode } from '../../lib/store'
-import { countWords, formatDate, roman } from '../../lib/format'
-import { MASTERY_LABELS, masteryOf } from '../../lib/derive'
-import { Honey, IconArrowLeft, IconCheck, IconLink, IconPen, IconTrash } from '../../components/Icons'
+import { countWords, formatDate } from '../../lib/format'
+import { masteryOf } from '../../lib/derive'
+import {
+  Honey,
+  IconArrowLeft,
+  IconArrowRight,
+  IconBook,
+  IconCheck,
+  IconClock,
+  IconLink,
+  IconPen,
+  IconTrash,
+} from '../../components/Icons'
 import { navigate } from '../../lib/router'
+import { inkVar } from '../../lib/inks'
 import '../../styles/node.css'
 
 const KIND_LABEL: Record<Exercise['kind'], string> = {
-  escrito: 'Escritura',
-  comparacion: 'Comparación',
-  conexion: 'Conexión',
-  practica: 'Práctica',
-  hipotesis: 'Hipótesis',
+  writing: 'Writing',
+  comparison: 'Comparison',
+  connection: 'Connection',
+  practice: 'Practice',
+  hypothesis: 'Hypothesis',
 }
 
 export function NodePage({ id }: { id: string }) {
-  const state = useBrain()
   const node = getNode(id)
-  const opened = useRef<string | null>(null)
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' })
-    if (opened.current === id) return
-    opened.current = id
-    if (node) visitNode(node.id)
-  }, [id, node])
+  }, [id])
 
   if (!node) {
     return (
       <div className="notfound wrap">
-        <span className="eyebrow">Panal no encontrado</span>
-        <h1 className="display">Ese nodo no existe todavía.</h1>
-        <p>Puede que el enlace esté mal escrito. Vuelve al atlas y elige un panal.</p>
+        <h1 className="display">That node does not exist.</h1>
         <button className="btn btn--primary" onClick={() => navigate({ name: 'map' })}>
-          Volver al atlas
+          Back to the atlas
         </button>
       </div>
     )
   }
+
+  return <NodeView node={node} />
+}
+
+function NodeView({ node }: { node: BrainNode }) {
+  const state = useBrain()
+  const opened = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (opened.current === node.id) return
+    opened.current = node.id
+    visitNode(node.id)
+  }, [node])
 
   const theme = THEME_BY_ID[node.theme]
   const subtheme = theme.subthemes.find((s) => s.id === node.subtheme)
@@ -62,7 +79,7 @@ export function NodePage({ id }: { id: string }) {
       })),
     [node.id],
   )
-  /** Una sola entrada por vecino, aunque el enlace vaya en ambos sentidos. */
+  /** One entry per neighbour, even when the link runs both ways. */
   const neighbors = useMemo(() => {
     const map = new Map<string, { node: BrainNode; why: string }>()
     for (const link of links) map.set(link.node.id, link)
@@ -71,14 +88,14 @@ export function NodePage({ id }: { id: string }) {
   }, [links, backlinks])
   const nextInTheme = useMemo(() => {
     const peers = NODES.filter((n) => n.theme === node.theme && n.id !== node.id)
-    const idx = peers.findIndex((n) => n.tier === 'leccion')
+    const idx = peers.findIndex((n) => n.tier === 'lesson')
     return peers[idx >= 0 ? idx : 0]
   }, [node])
 
   return (
     <article
       className="nodepage"
-      style={{ '--theme': theme.color, '--theme-soft': tint(theme.color, 0.08) } as React.CSSProperties}
+      style={{ '--theme': inkVar(theme.id) } as React.CSSProperties}
     >
       <div className="nodepage__bar">
         <div className="wrap nodepage__barinner">
@@ -90,21 +107,32 @@ export function NodePage({ id }: { id: string }) {
               navigate({ name: 'map' })
             }}
           >
-            <IconArrowLeft size={14} /> Atlas
+            <IconArrowLeft size={17} /> Atlas
           </a>
           <div className="nodepage__crumbs">
+            <span className="themebar__dot" />
             <span>{theme.name}</span>
             <span className="sep">›</span>
-            <span>{subtheme?.name}</span>
+            <span className="nodepage__sub">{subtheme?.name}</span>
           </div>
           <div className="nodepage__baractions">
             <Honey level={level} />
             <button
-              className={`btn btn--sm ${inConstellation ? 'btn--carmine' : 'btn--ghost'}`}
+              className={`btn btn--sm ${inConstellation ? 'btn--ghost is-on' : 'btn--ghost'}`}
               onClick={() => toggleConstellation(node.id)}
               aria-pressed={inConstellation}
+              aria-label={inConstellation ? 'Remove from the constellation' : 'Add to the constellation'}
+              title={inConstellation ? 'Remove from the constellation' : 'Add to the constellation'}
             >
-              {inConstellation ? 'En constelación' : <><span className="hide-mobile">A la </span>constelación</>}
+              {inConstellation ? (
+                <>
+                  <IconCheck size={16} /> In constellation
+                </>
+              ) : (
+                <>
+                  <IconLink size={16} /> Constellation
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -112,29 +140,17 @@ export function NodePage({ id }: { id: string }) {
 
       <header className="nodehero">
         <div className="wrap nodehero__inner">
-          <div className="nodehero__plate">
-            <span className="eyebrow eyebrow--theme">Lámina {roman(nodesIndexOf(node) + 1)}</span>
-            <span className="nodehero__level">{MASTERY_LABELS[level]}</span>
-          </div>
           <h1 className="nodehero__title">{node.title}</h1>
           <p className="nodehero__thesis">{node.thesis}</p>
           <div className="nodehero__meta">
             <span>
-              <b>{node.units.length}</b> unidades
+              <IconBook size={18} /> {node.units.length} units
             </span>
-            <span className="dot" />
             <span>
-              <b>{node.exercises.length}</b> prácticas abiertas
+              <IconPen size={18} /> {node.exercises.length} practices
             </span>
-            <span className="dot" />
             <span>
-              <b>{node.minutes}′</b> de lectura
-            </span>
-            <span className="nodehero__tierwrap">
-              <span className="dot" />
-              <span className="nodehero__tier">
-                {node.tier === 'leccion' ? 'Nodo de lección' : 'Nodo de profundidad'}
-              </span>
+              <IconClock size={18} /> {node.minutes} min
             </span>
           </div>
         </div>
@@ -142,14 +158,11 @@ export function NodePage({ id }: { id: string }) {
 
       <div className="wrap nodepage__grid">
         <div className="nodecol">
-          <section className="units" aria-label="Lección">
+          <section className="units" aria-label="Theory">
             <div className="sectionhead">
-              <div>
-                <span className="eyebrow">Lección</span>
-                <h2 className="sectionhead__title">La teoría, por capas</h2>
-              </div>
-              <span className="tiny">
-                {unitsRead.length}/{node.units.length} leídas
+              <h2 className="sectionhead__title">Theory</h2>
+              <span className="meta">
+                {unitsRead.length}/{node.units.length}
               </span>
             </div>
 
@@ -163,40 +176,25 @@ export function NodePage({ id }: { id: string }) {
                 first={index === 0}
               />
             ))}
-
-            <a className="units__jump" href="#practica">
-              <span>La teoría no basta</span>
-              <b>Bajar a la práctica →</b>
-            </a>
           </section>
 
-          <section className="practice" id="practica" aria-label="Práctica">
+          <section className="practice" id="practice" aria-label="Practice">
             <div className="sectionhead">
-              <div>
-                <span className="eyebrow">Práctica</span>
-                <h2 className="sectionhead__title">Aquí no se elige: se escribe</h2>
-              </div>
-              <span className="tiny">
-                {written.length}/{node.exercises.length} registradas
+              <h2 className="sectionhead__title">Practice</h2>
+              <span className="meta">
+                {written.length}/{node.exercises.length}
               </span>
             </div>
-            <p className="practice__note">
-              Cada ejercicio tiene un mínimo de palabras y criterios que tú mismo puedes verificar. No hay opción
-              múltiple: el objetivo es que el concepto salga de tu cabeza con tus palabras.
-            </p>
 
             {node.exercises.map((exercise) => (
               <ExerciseBlock key={`${node.id}-${exercise.id}`} node={node} exercise={exercise} />
             ))}
           </section>
 
-          <section className="weave" aria-label="Conexiones">
+          <section className="weave" aria-label="Connections">
             <div className="sectionhead">
-              <div>
-                <span className="eyebrow">Tejido</span>
-                <h2 className="sectionhead__title">Conecta o se olvida</h2>
-              </div>
-              <span className="tiny">{userSynapses.length} sinapsis tuyas</span>
+              <h2 className="sectionhead__title">Connections</h2>
+              <span className="meta">{userSynapses.length}</span>
             </div>
 
             <div className="weave__links">
@@ -204,22 +202,21 @@ export function NodePage({ id }: { id: string }) {
                 <button
                   key={other.id}
                   className="weave__link"
-                  style={{ '--link': THEME_BY_ID[other.theme].color } as React.CSSProperties}
+                  style={{ '--link': inkVar(other.theme) } as React.CSSProperties}
                   onClick={() => navigate({ name: 'node', id: other.id })}
                 >
                   <span className="weave__link-inner">
-                    <span className="tiny">{THEME_BY_ID[other.theme].name}</span>
+                    <span className="themebar__name">{THEME_BY_ID[other.theme].name}</span>
                     <b>{other.title}</b>
                     <span className="weave__why">{why}</span>
                   </span>
-                  <span className="weave__arrow">→</span>
+                  <IconArrowRight size={17} />
                 </button>
               ))}
             </div>
 
             {userSynapses.length > 0 && (
               <div className="synapses">
-                <span className="eyebrow">Tus sinapsis</span>
                 {userSynapses.map((syn) => {
                   const otherId = syn.from === node.id ? syn.to : syn.from
                   const other = NODE_BY_ID.get(otherId)
@@ -230,9 +227,9 @@ export function NodePage({ id }: { id: string }) {
                         <button
                           className="synapse__del"
                           onClick={() => removeSynapse(syn.id)}
-                          aria-label="Borrar sinapsis"
+                          aria-label="Delete connection"
                         >
-                          <IconTrash size={13} />
+                          <IconTrash size={15} />
                         </button>
                       </div>
                       <p>{syn.why}</p>
@@ -245,27 +242,22 @@ export function NodePage({ id }: { id: string }) {
             <SynapseComposer node={node} />
           </section>
 
-          <section className="contribs" aria-label="Aportes">
+          <section className="contribs" aria-label="Nuances">
             <div className="sectionhead">
-              <div>
-                <span className="eyebrow">Aportes</span>
-                <h2 className="sectionhead__title">Tu matiz al margen del atlas</h2>
-              </div>
-              <span className="tiny">{contributions.length}</span>
+              <h2 className="sectionhead__title">Nuances</h2>
+              <span className="meta">{contributions.length}</span>
             </div>
-            <p className="practice__note">
-              Un matiz es una objeción, un ejemplo o una experiencia que el nodo no contempla. Lo que aportas queda
-              en tu cerebro local, junto al original.
-            </p>
             <ContributionComposer nodeId={node.id} />
             {contributions.length > 0 && (
               <div className="contriblist">
                 {contributions.map((c) => (
                   <div className="contrib" key={c.id}>
                     <div className="contrib__head">
-                      <span className="tiny">{c.kind === 'card' ? 'Desde el ritmo' : 'Matiz'} · {formatDate(c.createdAt)}</span>
-                      <button className="synapse__del" onClick={() => removeContribution(c.id)} aria-label="Borrar aporte">
-                        <IconTrash size={12} />
+                      <span className="meta">
+                        {c.kind === 'card' ? 'From Today' : 'Nuance'} · {formatDate(c.createdAt)}
+                      </span>
+                      <button className="synapse__del" onClick={() => removeContribution(c.id)} aria-label="Delete nuance">
+                        <IconTrash size={15} />
                       </button>
                     </div>
                     <p>{c.text}</p>
@@ -277,59 +269,64 @@ export function NodePage({ id }: { id: string }) {
 
           <footer className="nodefoot">
             <a className="nodefoot__back" href="#/">
-              ← Volver al atlas
+              <IconArrowLeft size={16} /> Atlas
             </a>
             {nextInTheme && (
-              <a className="nodefoot__next" href={`#/nodo/${nextInTheme.id}`}>
-                <span className="tiny">Siguiente en {theme.name}</span>
-                <b>{nextInTheme.title} →</b>
+              <a className="nodefoot__next" href={`#/node/${nextInTheme.id}`}>
+                <span className="meta">Next in {theme.name}</span>
+                <b>
+                  {nextInTheme.title} <IconArrowRight size={16} />
+                </b>
               </a>
             )}
           </footer>
         </div>
 
-        <aside className="margin" aria-label="Progreso y margen">
+        <aside className="margin" aria-label="Progress and notes">
           <div className="margin__block">
-            <span className="eyebrow">Profundidad</span>
-            <div className="margin__honey">
+            <div className="margin__head">
+              <span className="margin__title">Depth</span>
               <Honey level={level} size="lg" />
-              <span className="tiny">{MASTERY_LABELS[level]}</span>
             </div>
             <ul className="checks">
               <li data-done={unitsRead.length === node.units.length}>
                 <CheckMark on={unitsRead.length === node.units.length} />
-                Teoría completa
+                Theory
                 <em>
                   {unitsRead.length}/{node.units.length}
                 </em>
               </li>
               <li data-done={written.length > 0}>
                 <CheckMark on={written.length > 0} />
-                Primera práctica escrita
-                <em>{written.length > 0 ? 'sí' : 'no'}</em>
+                First practice
+                <em>{written.length > 0 ? 'yes' : 'no'}</em>
               </li>
               <li data-done={node.exercises.every((e) => written.includes(e.id))}>
                 <CheckMark on={node.exercises.every((e) => written.includes(e.id))} />
-                Práctica completa
+                Practice complete
                 <em>
                   {written.length}/{node.exercises.length}
                 </em>
               </li>
               <li data-done={userSynapses.length > 0 || (progress?.note.trim().length ?? 0) >= 40}>
                 <CheckMark on={userSynapses.length > 0 || (progress?.note.trim().length ?? 0) >= 40} />
-                Síntesis: sinapsis o margen
-                <em>{userSynapses.length > 0 ? 'sí' : (progress?.note.trim().length ?? 0) >= 40 ? 'sí' : 'no'}</em>
+                Synthesis
+                <em>{userSynapses.length > 0 || (progress?.note.trim().length ?? 0) >= 40 ? 'yes' : 'no'}</em>
               </li>
             </ul>
           </div>
 
           <div className="margin__block">
-            <span className="eyebrow">Tu margen</span>
+            <div className="margin__head">
+              <span className="margin__title">Notes</span>
+            </div>
             <MarginNotes key={`${node.id}-note`} nodeId={node.id} initial={progress?.note ?? ''} />
           </div>
 
-          <div className="margin__block margin__block--quiet">
-            <span className="eyebrow">Fuentes del nodo</span>
+          <div className="margin__block">
+            <div className="margin__head">
+              <span className="margin__title">Sources</span>
+            </div>
             <ul className="sources">
               {node.units
                 .filter((u) => u.source)
@@ -340,9 +337,6 @@ export function NodePage({ id }: { id: string }) {
                   </li>
                 ))}
             </ul>
-            <p className="footnote">
-              {node.units.length} unidades · {node.exercises.length} prácticas · nivel {level}/5
-            </p>
           </div>
         </aside>
       </div>
@@ -350,14 +344,10 @@ export function NodePage({ id }: { id: string }) {
   )
 }
 
-function nodesIndexOf(node: BrainNode) {
-  return NODES.findIndex((n) => n.id === node.id)
-}
-
 function CheckMark({ on }: { on: boolean }) {
   return (
     <span className={`checkmark${on ? ' is-on' : ''}`} aria-hidden="true">
-      <IconCheck size={10} />
+      <IconCheck size={12} />
     </span>
   )
 }
@@ -395,19 +385,10 @@ function UnitArticle({
         </blockquote>
       )}
 
-      {unit.aside && (
-        <p className="unit__aside">
-          <span className="eyebrow">Margen</span>
-          {unit.aside}
-        </p>
-      )}
+      {unit.aside && <p className="unit__aside">{unit.aside}</p>}
 
       <div className="unit__foot">
-        {unit.source && (
-          <span className="unit__source">
-            <span className="tiny">Fuente</span> {unit.source.label}
-          </span>
-        )}
+        {unit.source && <span className="unit__source">{unit.source.label}</span>}
         <button
           className={`readbtn${read ? ' is-read' : ''}`}
           onClick={() => (read ? unmarkUnitRead(node.id, unit.id) : markUnitRead(node.id, unit.id))}
@@ -415,11 +396,11 @@ function UnitArticle({
         >
           {read ? (
             <>
-              <IconCheck size={12} /> Leída
+              <IconCheck size={15} /> Read
             </>
           ) : (
             <>
-              <IconPen size={12} /> Marcar como leída
+              <IconPen size={15} /> Mark as read
             </>
           )}
         </button>
@@ -452,8 +433,8 @@ function ExerciseBlock({ node, exercise }: { node: BrainNode; exercise: Exercise
     <article className={`exercise${saved ? ' is-done' : ''}`}>
       <div className="exercise__head">
         <span className="exercise__kind">{KIND_LABEL[exercise.kind]}</span>
-        <span className="tiny">
-          {saved ? `registrada · ${savedWords} palabras` : `mínimo ${exercise.minWords} palabras`}
+        <span className="meta">
+          {saved ? `${savedWords} words` : `at least ${exercise.minWords} words`}
         </span>
       </div>
       <h3 className="exercise__title">{exercise.title}</h3>
@@ -461,7 +442,6 @@ function ExerciseBlock({ node, exercise }: { node: BrainNode; exercise: Exercise
 
       {exercise.scaffold && (
         <div className="exercise__scaffold">
-          <span className="eyebrow">Peldaños, no opciones</span>
           <ul>
             {exercise.scaffold.map((s) => (
               <li key={s}>{s}</li>
@@ -477,22 +457,21 @@ function ExerciseBlock({ node, exercise }: { node: BrainNode; exercise: Exercise
             value={text}
             onChange={(event) => setText(event.target.value)}
             rows={8}
-            placeholder="Escribe aquí. Sin opciones, sin atajos: tus palabras."
-            aria-label={`Respuesta a ${exercise.title}`}
+            placeholder="Your words…"
+            aria-label={`Answer to ${exercise.title}`}
           />
           <div className="exercise__composer">
-            <span className={`wordcount${ready ? ' is-ready' : ''}`}>
-              {words} / {exercise.minWords} palabras
-              {!ready && words > 0 && <em> · faltan {exercise.minWords - words}</em>}
+            <span className={`wordcount${ready ? ' is-ready' : ''}`} aria-live="polite">
+              {words} / {exercise.minWords} words
             </span>
             <div className="exercise__buttons">
               {saved && (
                 <button className="btn btn--flat btn--sm" onClick={() => setEditing(false)}>
-                  Cancelar
+                  Cancel
                 </button>
               )}
               <button className="btn btn--primary btn--sm" disabled={!ready} onClick={submit}>
-                {saved ? 'Actualizar práctica' : 'Registrar práctica'}
+                {saved ? 'Update' : 'Register'}
               </button>
             </div>
           </div>
@@ -501,10 +480,10 @@ function ExerciseBlock({ node, exercise }: { node: BrainNode; exercise: Exercise
         <div className="exercise__saved">
           <p>{saved?.text ?? text}</p>
           <div className="exercise__savedfoot">
-            <span className="tiny">Registrada {saved ? formatDate(saved.savedAt) : ''}</span>
+            <span className="meta">Registered {saved ? formatDate(saved.savedAt) : ''}</span>
             <div className="exercise__buttons">
               <button className="btn btn--flat btn--sm" onClick={() => setEditing(true)}>
-                Editar
+                Edit
               </button>
               <button
                 className="btn btn--flat btn--sm"
@@ -514,7 +493,7 @@ function ExerciseBlock({ node, exercise }: { node: BrainNode; exercise: Exercise
                   setEditing(true)
                 }}
               >
-                Borrar
+                Delete
               </button>
             </div>
           </div>
@@ -523,8 +502,10 @@ function ExerciseBlock({ node, exercise }: { node: BrainNode; exercise: Exercise
 
       <details className="exercise__criteria">
         <summary>
-          <span className="eyebrow">Criterios de verificación</span>
-          <span className="tiny">{checked.filter(Boolean).length}/{exercise.criteria.length}</span>
+          <span>Criteria</span>
+          <span className="meta">
+            {checked.filter(Boolean).length}/{exercise.criteria.length}
+          </span>
         </summary>
         <ul>
           {exercise.criteria.map((criterion, i) => (
@@ -563,12 +544,8 @@ function SynapseComposer({ node }: { node: BrainNode }) {
 
   return (
     <div className="synapsecomposer">
-      <span className="eyebrow">Tejer una sinapsis</span>
-      <p className="synapsecomposer__note">
-        Una conexión vale cuando explicas el mecanismo, no cuando dices que «tienen que ver».
-      </p>
-      <select value={target} onChange={(event) => setTarget(event.target.value)} aria-label="Nodo destino">
-        <option value="">Elige otro panal…</option>
+      <select value={target} onChange={(event) => setTarget(event.target.value)} aria-label="Target node">
+        <option value="">Choose another node…</option>
         {THEME_ORDER.map((theme) => {
           const group = options.filter((n) => n.theme === theme)
           if (!group.length) return null
@@ -587,11 +564,11 @@ function SynapseComposer({ node }: { node: BrainNode }) {
         value={why}
         onChange={(event) => setWhy(event.target.value)}
         rows={3}
-        placeholder="¿Cómo se conectan? Nombra el mecanismo, el ejemplo o la tensión (mínimo 12 palabras)."
-        aria-label="Por qué se conectan"
+        placeholder="The mechanism that joins them…"
+        aria-label="Why they connect"
       />
       <div className="synapsecomposer__foot">
-        <span className="wordcount">{countWords(why)} / 12 palabras</span>
+        <span className="wordcount">{countWords(why)} / 12</span>
         <button
           className="btn btn--ghost btn--sm"
           disabled={!ready}
@@ -601,7 +578,7 @@ function SynapseComposer({ node }: { node: BrainNode }) {
             setWhy('')
           }}
         >
-          <IconLink size={13} /> Tejer
+          <IconLink size={16} /> Weave
         </button>
       </div>
     </div>
@@ -617,11 +594,11 @@ function ContributionComposer({ nodeId }: { nodeId: string }) {
         value={text}
         onChange={(event) => setText(event.target.value)}
         rows={3}
-        placeholder="Un matiz, una objeción, un ejemplo propio…"
-        aria-label="Añadir un matiz"
+        placeholder="An objection, an example, a doubt…"
+        aria-label="Add a nuance"
       />
       <div className="contribcomposer__foot">
-        <span className="wordcount">{words} palabras</span>
+        <span className="wordcount">{words} words</span>
         <button
           className="btn btn--ghost btn--sm"
           disabled={words < 8}
@@ -630,7 +607,7 @@ function ContributionComposer({ nodeId }: { nodeId: string }) {
             setText('')
           }}
         >
-          Añadir matiz
+          Add
         </button>
       </div>
     </div>
@@ -663,12 +640,12 @@ function MarginNotes({ nodeId, initial }: { nodeId: string; initial: string }) {
         value={value}
         onChange={(event) => setValue(event.target.value)}
         rows={6}
-        placeholder="Anota lo que el nodo te hizo pensar. Una idea propia, una duda, un contraejemplo."
-        aria-label="Notas al margen"
+        placeholder="An idea of your own, a doubt…"
+        aria-label="Notes"
       />
       <div className="marginnotes__foot">
-        <span className="tiny">{countWords(value)} palabras</span>
-        <span className="tiny">{status === 'saved' ? 'guardado' : status === 'saving' ? 'guardando…' : ''}</span>
+        <span className="meta">{countWords(value)} words</span>
+        <span className="meta">{status === 'saved' ? 'saved' : status === 'saving' ? 'saving…' : ''}</span>
       </div>
     </div>
   )

@@ -1,6 +1,6 @@
 import type { ThemeId } from './taxonomy'
 
-export type ExerciseKind = 'escrito' | 'comparacion' | 'conexion' | 'practica' | 'hipotesis'
+export type ExerciseKind = 'writing' | 'comparison' | 'connection' | 'practice' | 'hypothesis'
 
 export interface Source {
   label: string
@@ -10,11 +10,11 @@ export interface Source {
 export interface Unit {
   id: string
   title: string
-  /** Cuerpo de la unidad. Cada string es un párrafo. */
+  /** Body of the unit. Each string is one paragraph. */
   paragraphs: string[]
-  /** Idea para retener. Se muestra como cita al margen. */
+  /** The idea to keep. Shown as a margin quote. */
   idea?: string
-  /** Nota de margen, al estilo de un atlas anotado. */
+  /** Margin note, in the style of an annotated atlas. */
   aside?: string
   source?: Source
 }
@@ -24,11 +24,11 @@ export interface Exercise {
   kind: ExerciseKind
   title: string
   prompt: string
-  /** Mínimo de palabras para considerar la práctica registrada. */
+  /** Minimum word count for the practice to count as registered. */
   minWords: number
-  /** Preguntas de andamiaje: no son opciones, son peldaños. */
+  /** Scaffolding questions: they are not options, they are steps. */
   scaffold?: string[]
-  /** Criterios que el propio usuario puede verificar. */
+  /** Criteria the user can verify for themselves. */
   criteria: string[]
 }
 
@@ -42,15 +42,15 @@ export interface BrainNode {
   title: string
   theme: ThemeId
   subtheme: string
-  /** Duración estimada de la lección en minutos. */
+  /** Estimated length of the lesson, in minutes. */
   minutes: number
-  /** leccion = nodo con recorrido completo; profundidad = nodo con una sola capa. */
-  tier: 'leccion' | 'profundidad'
-  /** La tesis del nodo: una sola frase que lo justifica. */
+  /** lesson = node with a full path; depth = node with a single layer. */
+  tier: 'lesson' | 'depth'
+  /** The node's thesis: a single sentence that justifies its existence. */
   thesis: string
-  /** Afirmación para el feed. Debe poder discutirse. */
+  /** Claim for the feed. It must be arguable. */
   claim: string
-  /** Pregunta abierta para el feed. */
+  /** Open question for the feed. */
   question: string
   units: Unit[]
   exercises: Exercise[]

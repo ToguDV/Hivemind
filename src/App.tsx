@@ -21,10 +21,10 @@ export default function App() {
     const title =
       route.name === 'map'
         ? 'Atlas'
-        : route.name === 'feed'
-          ? 'Ritmo'
-          : route.name === 'you'
-            ? 'Tu cerebro'
+        : route.name === 'today'
+          ? 'Today'
+          : route.name === 'progress'
+            ? 'Progress'
             : route.name === 'node'
               ? (getNode(route.id)?.title ?? route.id)
               : 'BrainHive'
@@ -33,15 +33,15 @@ export default function App() {
   }, [route])
 
   return (
-    <div className={`app${route.name === 'feed' || !state.settings.introSeen ? ' app--locked' : ''}`}>
-      <a className="skip" href="#contenido">
-        Saltar al contenido
+    <div className={`app${route.name === 'today' || !state.settings.introSeen ? ' app--locked' : ''}`}>
+      <a className="skip" href="#content">
+        Skip to content
       </a>
       <TopBar route={route} onSearch={openSearch} streak={state.streak.current} ration={rationLeft(state)} />
-      <main className="page" id="contenido">
+      <main className="page" id="content">
         {route.name === 'map' && <MapPage />}
-        {route.name === 'feed' && <FeedPage />}
-        {route.name === 'you' && <YouPage />}
+        {route.name === 'today' && <FeedPage />}
+        {route.name === 'progress' && <YouPage />}
         {route.name === 'node' && <NodePage id={route.id} />}
       </main>
       <BottomNav route={route} />

@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NODE_BY_ID, getNode } from '../../content/nodes'
-import { THEME_BY_ID, tint } from '../../content/taxonomy'
+import { THEME_BY_ID } from '../../content/taxonomy'
 import { buildFeed, cardNode, masteryOf, statsOf, type FeedCard } from '../../lib/derive'
 import {
-  DAILY_RATION,
   addContribution,
   addSynapse,
   getState,
@@ -12,9 +11,10 @@ import {
   useBrain,
   type State,
 } from '../../lib/store'
-import { countWords, formatDay } from '../../lib/format'
+import { countWords } from '../../lib/format'
 import { navigate } from '../../lib/router'
-import { HexMark, Honey, IconArrowRight } from '../../components/Icons'
+import { inkVar } from '../../lib/inks'
+import { Honey, IconArrowRight, IconCheck } from '../../components/Icons'
 import '../../styles/feed.css'
 
 export function FeedPage() {
@@ -81,7 +81,7 @@ export function FeedPage() {
   const showGate = exhausted || active >= cards.length - 1
 
   return (
-    <section className="feedpage" aria-label="Ritmo">
+    <section className="feedpage" aria-label="Today">
       <div className="feedscroll" ref={scrollRef}>
         {visible.map((card, index) => (
           <FeedCardView
@@ -89,9 +89,6 @@ export function FeedPage() {
             card={card}
             index={index}
             active={index === active}
-            rationLeft={left}
-            rationUsed={state.feed.cardsSeenToday}
-            rationRefills={state.feed.repuestosToday}
             onNext={next}
             registerRef={(el) => {
               itemRefs.current[index] = el
@@ -100,13 +97,7 @@ export function FeedPage() {
         ))}
 
         {showGate && (
-          <GateCard
-            state={state}
-            stats={stats}
-            empty={cards.length === 0}
-            used={state.feed.cardsSeenToday}
-            refills={state.feed.repuestosToday}
-          />
+          <GateCard state={state} stats={stats} empty={cards.length === 0} used={state.feed.cardsSeenToday} />
         )}
       </div>
     </section>
@@ -117,18 +108,12 @@ function FeedCardView({
   card,
   index,
   active,
-  rationLeft: left,
-  rationUsed,
-  rationRefills,
   onNext,
   registerRef,
 }: {
   card: FeedCard
   index: number
   active: boolean
-  rationLeft: number
-  rationUsed: number
-  rationRefills: number
   onNext: () => void
   registerRef: (el: HTMLDivElement | null) => void
 }) {
@@ -140,46 +125,29 @@ function FeedCardView({
   const level = masteryOf(state, node)
 
   const kindLabel =
-    card.kind === 'claim' ? 'Afirmación' : card.kind === 'question' ? 'Pregunta' : card.kind === 'drill' ? 'Práctica' : 'Conexión'
+    card.kind === 'claim' ? 'Claim' : card.kind === 'question' ? 'Question' : card.kind === 'drill' ? 'Practice' : 'Connection'
 
   return (
     <article
       className={`feedcard${active ? ' is-active' : ''}`}
       data-index={index}
-      style={
-        {
-          '--theme': theme.color,
-          '--theme-soft': tint(theme.color, 0.07),
-        } as React.CSSProperties
-      }
+      style={{ '--theme': inkVar(theme.id) } as React.CSSProperties}
       ref={registerRef}
       aria-label={`${kindLabel}: ${node.title}`}
     >
-      <div className="feedcard__honey" aria-hidden="true" />
-
       <header className="feedcard__top">
         <div className="feedcard__topl">
           <span className="themebar">
             <span className="themebar__dot" />
             <span className="themebar__name">{theme.name}</span>
           </span>
-          <span className="feedcard__sep">/</span>
+          <span className="feedcard__sep">·</span>
           <span className="feedcard__sub">{subtheme?.name}</span>
         </div>
-        <div className="feedcard__ratio">
-          <div>
-            <span className="tiny">
-              {formatDay(new Date().toISOString())} · tarjeta {index + 1}
-            </span>
-            <div className="feedcard__rationnote">Deslizar gasta · profundizar repone</div>
-          </div>
-          <Ration left={left} used={rationUsed} refills={rationRefills} />
-        </div>
+        <span className="feedcard__kind">{kindLabel}</span>
       </header>
 
       <div className="feedcard__body">
-        <span className="feedcard__kind">{kindLabel} · {String(index + 1).padStart(2, '0')}</span>
-
         {card.kind === 'claim' && (
           <>
             <h2 className="feedcard__claim">{node.claim}</h2>
@@ -189,7 +157,6 @@ function FeedCardView({
               {(node.units[0]?.paragraphs[0]?.length ?? 0) > 220 ? '…' : ''}
             </p>
             <div className="feedcard__note">
-              <span className="eyebrow">Para pensarlo</span>
               <p>{node.question}</p>
             </div>
           </>
@@ -197,27 +164,18 @@ function FeedCardView({
 
         {card.kind === 'question' && (
           <>
-            <h2 className="feedcard__claim feedcard__claim--question">{node.question}</h2>
-            <p className="feedcard__support">
-              No hay opciones. Una o dos frases propias valen más que diez titulares. Lo que escribas queda en el
-              nodo «{node.title}».
-            </p>
-            <CardComposer card={card} nodeId={node.id} minWords={12} cta="Guardar en el nodo" />
+            <h2 className="feedcard__claim">{node.question}</h2>
+            <CardComposer card={card} nodeId={node.id} minWords={12} cta="Save to the node" />
           </>
         )}
 
         {card.kind === 'drill' && (
           <>
-            <h2 className="feedcard__claim feedcard__claim--drill">{card.exercise.prompt}</h2>
-            <p className="feedcard__support">
-              Práctica «{card.exercise.title}». Escribe la primera línea aquí y hazla completa dentro del nodo.
-            </p>
-            <CardComposer card={card} nodeId={node.id} minWords={12} cta="Guardar primera línea" />
-            <button
-              className="feedcard__openin"
-              onClick={() => navigate({ name: 'node', id: node.id })}
-            >
-              Hacer la práctica completa <IconArrowRight size={13} />
+            <h2 className="feedcard__claim">{card.exercise.prompt}</h2>
+            <p className="feedcard__support">{card.exercise.title}</p>
+            <CardComposer card={card} nodeId={node.id} minWords={12} cta="Save a first line" />
+            <button className="feedcard__openin" onClick={() => navigate({ name: 'node', id: node.id })}>
+              Do the full practice <IconArrowRight size={15} />
             </button>
           </>
         )}
@@ -234,8 +192,8 @@ function FeedCardView({
               card={card}
               nodeId={node.id}
               minWords={12}
-              cta="Tejer esta sinapsis"
-              prompt="¿Qué mecanismo, ejemplo o tensión los une para ti?"
+              cta="Weave this connection"
+              prompt="What mechanism, example or tension joins them?"
               sync
               otherId={card.otherId}
             />
@@ -247,36 +205,17 @@ function FeedCardView({
         <div className="feedcard__nodeinfo">
           <Honey level={level} />
           <button className="feedcard__nodetitle" onClick={() => navigate({ name: 'node', id: node.id })}>
-            {node.title} <span>· {node.minutes}′</span>
+            {node.title}
+            <span> · {node.minutes}′</span>
           </button>
         </div>
         <div className="feedcard__actions">
-          <button className="btn btn--ghost btn--sm" onClick={() => navigate({ name: 'node', id: node.id })}>
-            Abrir nodo
-          </button>
           <button className="btn btn--primary btn--sm" onClick={onNext}>
-            Siguiente <IconArrowRight size={12} />
+            Next <IconArrowRight size={15} />
           </button>
         </div>
       </footer>
-
     </article>
-  )
-}
-
-function Ration({ left, used, refills }: { left: number; used: number; refills: number }) {
-  const filled = Math.max(0, Math.min(12, left))
-  return (
-    <div className="ration" title={`${left} tarjetas disponibles · ${used} vistas hoy · ${refills} repuestas`}>
-      <span className="ration__cells">
-        {Array.from({ length: 12 }, (_, i) => (
-          <svg key={i} viewBox="0 0 10 12" data-on={i < filled}>
-            <path d="M5 .8 9.4 3.4v5.2L5 11.2.6 8.6V3.4Z" />
-          </svg>
-        ))}
-      </span>
-      <span className="ration__num">{left}</span>
-    </div>
   )
 }
 
@@ -306,11 +245,10 @@ function CardComposer({
   if (saved) {
     return (
       <div className="cardcomposer cardcomposer--saved">
-        <span className="eyebrow">
-          {sync ? 'Sinapsis tejida' : 'Guardado en el nodo'} · {saved.text.split(/\s+/).length} palabras
+        <span className="cardcomposer__saved">
+          <IconCheck size={16} /> {sync ? 'Connection woven' : 'Saved'} · {saved.text.split(/\s+/).length} words
         </span>
         <p>{saved.text}</p>
-        <span className="tiny">Puedes seguir dentro del nodo cuando quieras.</span>
       </div>
     )
   }
@@ -322,15 +260,15 @@ function CardComposer({
         value={text}
         onChange={(event) => setText(event.target.value)}
         rows={3}
-        placeholder={sync ? 'El mecanismo que los une, en tus palabras…' : 'Escribe una o dos frases propias…'}
-        aria-label="Tu respuesta"
+        placeholder={sync ? 'The mechanism that joins them, in your words…' : 'One or two sentences of your own…'}
+        aria-label="Your answer"
       />
       <div className="cardcomposer__foot">
-        <span className={`wordcount${ready ? ' is-ready' : ''}`}>
+        <span className={`wordcount${ready ? ' is-ready' : ''}`} aria-live="polite">
           {words} / {minWords}
         </span>
         <button
-          className="btn btn--carmine btn--sm"
+          className="btn btn--primary btn--sm"
           disabled={!ready}
           onClick={() => {
             addContribution(nodeId, text, 'card', card.id)
@@ -349,13 +287,11 @@ function GateCard({
   stats,
   empty,
   used,
-  refills,
 }: {
   state: State
   stats: ReturnType<typeof statsOf>
   empty: boolean
   used: number
-  refills: number
 }) {
   const suggestions = useMemo(() => {
     const started = Object.entries(state.nodes)
@@ -370,55 +306,38 @@ function GateCard({
 
   return (
     <article className="feedcard feedcard--gate" data-index={-1}>
-      <header className="feedcard__top">
-        <span className="eyebrow">Cierre de jornada</span>
-        <span className="tiny">Sin algoritmo · sin fondo infinito</span>
-      </header>
-
       <div className="feedcard__body gate">
-        <div className="gate__mark">
-          <HexMark size={46} />
-        </div>
-        <h2 className="gate__title">
-          {empty ? 'No hay tarjetas para esta selección.' : 'La ración se acabó. El atlas no.'}
-        </h2>
-        <p className="gate__lead">
-          {empty
-            ? 'Tu constelación o el filtro de temas no tienen tarjetas disponibles. Prueba a abrir el atlas completo o a añadir nodos.'
-            : 'El ritmo se cierra por hoy para que el conocimiento no se vuelva ruido. Profundizar dentro de un nodo es lo que repone tarjetas: leer, escribir, conectar.'}
-        </p>
+        <h2 className="gate__title">{empty ? 'No cards left.' : 'Today’s ration is complete.'}</h2>
+        <p className="gate__lead">Going deeper into a node refills cards: read, write, connect.</p>
 
         <div className="gate__stats">
           <div>
             <b>{used}</b>
-            <span>{used === 1 ? 'tarjeta hoy' : 'tarjetas hoy'}</span>
-          </div>
-          <div>
-            <b>{refills}</b>
-            <span>{refills === 1 ? 'repuesta por profundidad' : 'repuestas por profundidad'}</span>
+            <span>{used === 1 ? 'card today' : 'cards today'}</span>
           </div>
           <div>
             <b>{stats.words}</b>
-            <span>{stats.words === 1 ? 'palabra tuya' : 'palabras tuyas'}</span>
+            <span>{stats.words === 1 ? 'word of yours' : 'words of yours'}</span>
+          </div>
+          <div>
+            <b>{stats.synapses}</b>
+            <span>{stats.synapses === 1 ? 'connection' : 'connections'}</span>
           </div>
         </div>
 
         {suggestions.length > 0 && (
           <div className="gate__suggest">
-            <span className="eyebrow">Sigue dentro de un nodo</span>
             <div className="gate__suggestlist">
               {suggestions.map((node) => (
                 <button
                   key={node.id}
                   className="gate__suggestitem"
-                  style={{ '--theme': THEME_BY_ID[node.theme].color } as React.CSSProperties}
+                  style={{ '--theme': inkVar(node.theme) } as React.CSSProperties}
                   onClick={() => navigate({ name: 'node', id: node.id })}
                 >
-                  <span className="tiny">{THEME_BY_ID[node.theme].name}</span>
+                  <span className="themebar__name">{THEME_BY_ID[node.theme].name}</span>
                   <b>{node.title}</b>
-                  <span className="gate__suggestmeta">
-                    <Honey level={masteryOf(state, node)} />
-                  </span>
+                  <Honey level={masteryOf(state, node)} />
                 </button>
               ))}
             </div>
@@ -427,17 +346,12 @@ function GateCard({
 
         <div className="gate__actions">
           <button className="btn btn--primary" onClick={() => navigate({ name: 'map' })}>
-            Volver al atlas
+            Go to the atlas
           </button>
-          <button className="btn btn--ghost" onClick={() => navigate({ name: 'you' })}>
-            Ver tu cerebro
+          <button className="btn btn--ghost" onClick={() => navigate({ name: 'progress' })}>
+            View progress
           </button>
         </div>
-
-        <p className="gate__foot">
-          Mañana vuelve la ración de {DAILY_RATION} tarjetas. La escritura de hoy no se va a ninguna parte: queda
-          en tu cerebro local.
-        </p>
       </div>
     </article>
   )

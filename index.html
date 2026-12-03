@@ -1,14 +1,26 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>BrainHive — Go deeper, not wider</title>
     <meta
       name="description"
-      content="Un atlas vivo del conocimiento. En vez de videos infinitos, un panal de ideas que se profundiza: teoría, práctica y tus propias palabras."
+      content="A living atlas of knowledge. Instead of endless videos, a honeycomb of ideas you go deeper into: theory, practice and your own words."
     />
-    <meta name="theme-color" content="#EDE3CF" />
+    <meta name="theme-color" content="#F4F1EA" />
+    <script>
+      /* The palette is applied before the first paint: no flash. */
+      var palette = 'paper'
+      /* Older saves used Spanish palette ids; the store migrates them too. */
+      var legacy = { papel: 'paper', pizarra: 'slate', noche: 'night' }
+      try {
+        var saved = JSON.parse(localStorage.getItem('brainhive.v1') || 'null')
+        if (saved && saved.settings && saved.settings.palette) palette = saved.settings.palette
+      } catch (e) {}
+      if (legacy[palette]) palette = legacy[palette]
+      document.documentElement.dataset.palette = palette
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/favicon.svg" />
   </head>

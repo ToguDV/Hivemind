@@ -1,4 +1,4 @@
-/** Utilidades de fecha y texto, sin dependencias. */
+/** Date and text helpers, no dependencies. */
 
 export function dayKey(d = new Date()): string {
   const y = d.getFullYear()
@@ -20,60 +20,23 @@ export function countWords(text: string): number {
 export function formatDate(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleDateString('es', { day: '2-digit', month: 'short', year: 'numeric' })
+  return d.toLocaleDateString('en', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
-export function formatDay(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleDateString('es', { day: '2-digit', month: 'long' })
-}
-
-/** «hace 3 días», «hace un rato» */
+/** “3 days ago”, “a moment ago” */
 export function relativeTime(iso: string): string {
   const then = new Date(iso).getTime()
   if (Number.isNaN(then)) return ''
   const diff = Date.now() - then
   const min = Math.round(diff / 60_000)
-  if (min < 1) return 'hace un instante'
-  if (min < 60) return `hace ${min} min`
+  if (min < 1) return 'a moment ago'
+  if (min < 60) return `${min} min ago`
   const hours = Math.round(min / 60)
-  if (hours < 24) return `hace ${hours} h`
+  if (hours < 24) return `${hours} h ago`
   const days = Math.round(hours / 24)
-  if (days === 1) return 'ayer'
-  if (days < 30) return `hace ${days} días`
+  if (days === 1) return 'yesterday'
+  if (days < 30) return `${days} days ago`
   const months = Math.round(days / 30)
-  if (months < 12) return `hace ${months} ${months === 1 ? 'mes' : 'meses'}`
+  if (months < 12) return `${months} ${months === 1 ? 'month' : 'months'} ago`
   return formatDate(iso)
-}
-
-export function roman(n: number): string {
-  const table: Array<[number, string]> = [
-    [1000, 'M'],
-    [900, 'CM'],
-    [500, 'D'],
-    [400, 'CD'],
-    [100, 'C'],
-    [90, 'XC'],
-    [50, 'L'],
-    [40, 'XL'],
-    [10, 'X'],
-    [9, 'IX'],
-    [5, 'V'],
-    [4, 'IV'],
-    [1, 'I'],
-  ]
-  let out = ''
-  let rest = n
-  for (const [value, symbol] of table) {
-    while (rest >= value) {
-      out += symbol
-      rest -= value
-    }
-  }
-  return out
-}
-
-export function pad2(n: number): string {
-  return String(n).padStart(2, '0')
 }

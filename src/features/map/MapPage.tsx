@@ -4,8 +4,9 @@ import { THEMES } from '../../content/taxonomy'
 import { setThemeFilter, useBrain } from '../../lib/store'
 import { masteryOf, statsOf } from '../../lib/derive'
 import { navigate } from '../../lib/router'
-import { BrainMap, MAP_CELLS, NodeSheet, ThemeChips, ThemeRail } from './BrainMap'
-import { roman } from '../../lib/format'
+import { inkVar } from '../../lib/inks'
+import { BrainMap, NodeSheet, ThemeChips, ThemeRail } from './BrainMap'
+import { IconArrowRight, IconClose } from '../../components/Icons'
 
 export function MapPage() {
   const state = useBrain()
@@ -22,10 +23,10 @@ export function MapPage() {
     return () => document.removeEventListener('keydown', onKey)
   }, [selected])
 
-  // Al cambiar de lóbulo, la ficha anterior deja de tener sentido.
+  // When the area changes, the previous sheet no longer makes sense.
   useEffect(() => setSelected(null), [filter])
 
-  /** El nodo más avanzado que aún no está cerrado: profundizar, no abrir otro. */
+  /** The most advanced node that is not closed yet: go deeper, not open another. */
   const resume = useMemo(() => {
     let best: { id: string; score: number; at: string } | null = null
     for (const [id, p] of Object.entries(state.nodes)) {
@@ -46,27 +47,22 @@ export function MapPage() {
       <div className="map__body">
         <aside className="map__aside">
           <div className="map__plate">
-            <span className="eyebrow">Lámina {roman(1)} · Atlas</span>
-            <h1 className="display map__title">El panal</h1>
-            <p className="map__sub">
-              {MAP_CELLS} panales; {TOTAL_NODES} ya tienen lección. Elige uno y profundiza: no hay feed infinito, hay
-              un nodo que se trabaja.
-            </p>
-            <span className="map__motto">go deeper, not wider</span>
-          </div>
-
-          <div className="map__stats">
-            <div>
-              <b>{stats.opened}</b>
-              <span>de {TOTAL_NODES} abiertos</span>
-            </div>
-            <div>
-              <b>{stats.words}</b>
-              <span>palabras tuyas</span>
-            </div>
-            <div>
-              <b>{state.streak.current}</b>
-              <span>días de racha</span>
+            <h1 className="map__title">Atlas</h1>
+            <div className="map__stats">
+              <div>
+                <b>
+                  {stats.opened}/{TOTAL_NODES}
+                </b>
+                <span>opened</span>
+              </div>
+              <div>
+                <b>{stats.words}</b>
+                <span>words</span>
+              </div>
+              <div>
+                <b>{state.streak.current}</b>
+                <span>{state.streak.current === 1 ? 'day' : 'days'}</span>
+              </div>
             </div>
           </div>
 
@@ -74,26 +70,19 @@ export function MapPage() {
 
           <div className="rail__actions">
             {resume && (
-              <button className="btn btn--primary btn--sm" onClick={() => navigate({ name: 'node', id: resume })}>
-                Continuar donde ibas
+              <button className="btn btn--primary" onClick={() => navigate({ name: 'node', id: resume })}>
+                Continue <IconArrowRight size={16} />
               </button>
             )}
-            <button className="btn btn--ghost btn--sm" onClick={() => navigate({ name: 'feed' })}>
-              Ritmo de hoy · {stats.ration.left} tarjetas
-            </button>
           </div>
         </aside>
 
         <div className="map__main">
           <div className="map__mobilehead">
-            <div>
-              <span className="eyebrow">Lámina {roman(1)} · Atlas</span>
-              <h1 className="display map__title">El panal</h1>
-            </div>
-            <div className="map__mobilestats">
-              <b>{stats.opened}</b>
-              <span>de {TOTAL_NODES}</span>
-            </div>
+            <h1 className="map__title">Atlas</h1>
+            <span className="map__mobilestats">
+              {stats.opened}/{TOTAL_NODES}
+            </span>
           </div>
 
           <ThemeChips filter={filter} onFilter={setThemeFilter} />
@@ -104,32 +93,43 @@ export function MapPage() {
             {filter && (
               <div
                 className="map__filter"
-                style={{ '--theme': THEMES.find((t) => t.id === filter)?.color } as React.CSSProperties}
+                style={{ '--theme': filter ? inkVar(filter) : undefined } as React.CSSProperties}
               >
-                <span className="tiny">Filtrando por</span>
+                <span className="themebar__dot" />
                 <b>{THEMES.find((t) => t.id === filter)?.name}</b>
-                <button className="map__filterx" onClick={() => setThemeFilter(null)}>
-                  quitar
+                <button
+                  className="map__filterx"
+                  onClick={() => setThemeFilter(null)}
+                  aria-label="Clear filter"
+                  title="Clear filter"
+                >
+                  <IconClose size={15} />
                 </button>
               </div>
             )}
           </div>
 
           <div className="map__mobileactions">
-            <button className="btn btn--primary" onClick={() => navigate({ name: 'feed' })}>
-              Ritmo de hoy · {stats.ration.left} tarjetas
-            </button>
             {resume && (
-              <button className="btn btn--ghost" onClick={() => navigate({ name: 'node', id: resume })}>
-                Continuar donde ibas
+              <button className="btn btn--primary" onClick={() => navigate({ name: 'node', id: resume })}>
+                Continue
               </button>
             )}
-            <p className="map__mobilehint">
-              Toca una temática para acercarte · toca un panal para ver su nodo
-            </p>
-            <p className="map__mobilequote">
-              «El ritmo se cierra a propósito: la curiosidad no debería ser infinita.»
-            </p>
+            <div className="map__legend">
+              <span>
+                <svg viewBox="0 0 12 14" aria-hidden="true">
+                  <path d="M6 1 11 3.85v6.3L6 13 1 10.15v-6.3Z" fill="currentColor" />
+                </svg>
+                with node
+              </span>
+              <span>
+                <svg viewBox="0 0 12 14" aria-hidden="true">
+                  <path d="M6 1 11 3.85v6.3L6 13 1 10.15v-6.3Z" fill="none" stroke="currentColor" strokeWidth="1" />
+                </svg>
+                uncharted
+              </span>
+              <span className="map__hint">Tap an area to zoom in</span>
+            </div>
           </div>
         </div>
       </div>

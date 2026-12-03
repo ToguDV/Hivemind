@@ -2,17 +2,17 @@ import { useEffect, useState } from 'react'
 
 export type Route =
   | { name: 'map' }
-  | { name: 'feed' }
-  | { name: 'you' }
+  | { name: 'today' }
+  | { name: 'progress' }
   | { name: 'node'; id: string }
 
 export function parseHash(hash: string): Route {
   const clean = hash.replace(/^#\/?/, '').replace(/\/$/, '')
   if (!clean) return { name: 'map' }
   const [head, ...rest] = clean.split('/')
-  if (head === 'feed' || head === 'ritmo') return { name: 'feed' }
-  if (head === 'tu' || head === 'you') return { name: 'you' }
-  if ((head === 'nodo' || head === 'node') && rest.length) {
+  if (head === 'today') return { name: 'today' }
+  if (head === 'progress') return { name: 'progress' }
+  if (head === 'node' && rest.length) {
     return { name: 'node', id: decodeURIComponent(rest.join('/')) }
   }
   return { name: 'map' }
@@ -20,12 +20,12 @@ export function parseHash(hash: string): Route {
 
 export function routeHref(route: Route): string {
   switch (route.name) {
-    case 'feed':
-      return '#/ritmo'
-    case 'you':
-      return '#/tu'
+    case 'today':
+      return '#/today'
+    case 'progress':
+      return '#/progress'
     case 'node':
-      return `#/nodo/${encodeURIComponent(route.id)}`
+      return `#/node/${encodeURIComponent(route.id)}`
     default:
       return '#/'
   }
