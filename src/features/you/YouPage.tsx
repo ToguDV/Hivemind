@@ -37,7 +37,7 @@ export function YouPage() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `brainhive-${dayKey()}.json`
+    a.download = `hivemind-${dayKey()}.json`
     a.click()
     URL.revokeObjectURL(url)
     setMessage('Backup downloaded.')

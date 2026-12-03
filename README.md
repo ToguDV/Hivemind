@@ -1,8 +1,8 @@
-# BrainHive
+# Hivemind
 
 **Go deeper, not wider.**
 
-BrainHive is an atlas of knowledge shaped like a brain. Instead of an endless feed, it proposes a **honeycomb of hexagons**: each cell is an area of knowledge, each lobe a theme, and the honey rising inside a cell is the work you have already done.
+Hivemind is an atlas of knowledge shaped like a brain. Instead of an endless feed, it proposes a **honeycomb of hexagons**: each cell is an area of knowledge, each lobe a theme, and the honey rising inside a cell is the work you have already done.
 
 The idea is simple: learning is not consuming more, it is **going deeper into less**. Every node has theory, a written practice and connections to other nodes. Nothing is measured in minutes watched, only in what you can explain in your own words.
 
@@ -22,7 +22,7 @@ npm run typecheck
 npm run dev:poll   # dev with polling, for editors that don't emit fs events
 ```
 
-Hot reload sanity check: the dev server prints `hmr update /src/...` on every save, and the browser console logs `[BrainHive] HMR connected` on load. If the console line is missing, the page is not being served by the dev server (a preview build, a stale tab on another port, or a cached page) and edits will only appear after a manual reload. The server uses `strictPort`, so it fails loudly instead of silently opening another port.
+Hot reload sanity check: the dev server prints `hmr update /src/...` on every save, and the browser console logs `[Hivemind] HMR connected` on load. If the console line is missing, the page is not being served by the dev server (a preview build, a stale tab on another port, or a cached page) and edits will only appear after a manual reload. The server uses `strictPort`, so it fails loudly instead of silently opening another port.
 
 There are no environment variables, no backend and no external services. The fonts are local too (`public/fonts`): everything the app needs travels inside the build.
 
@@ -44,7 +44,7 @@ Shortcuts: `/` opens search, `Esc` closes it. On the map, drag to move, scroll o
 ## How it is built
 
 - **Vite + React 18 + TypeScript**, with no third-party router: a small hash router of its own (`src/lib/router.ts`).
-- **No server.** All state lives in `localStorage` under the key `brainhive.v1`. There are no accounts, no tracking and no network requests at runtime.
+- **No server.** All state lives in `localStorage` under the key `hivemind.v1`. There are no accounts, no tracking and no network requests at runtime.
 - **Hand-written SVG** for the honeycomb and the icons; CSS variables for the visual system.
 - **A single local typeface**: Schibsted Grotesk variable (400–900), latin subset with accents. No CDN.
 
@@ -161,7 +161,7 @@ The **daily ration** is 12 cards. Reading a unit, registering a practice or weav
 
 Everything is stored in your browser:
 
-- `brainhive.v1` → progress, writings, notes, synapses, contributions, ration and constellation.
+- `hivemind.v1` → progress, writings, notes, synapses, contributions, ration and constellation.
 - Progress saved by earlier versions (Spanish ids) is migrated automatically on load (`src/lib/legacy.ts`).
 - Nothing is sent to any server.
 - `Progress → Data → Export` downloads a JSON file; `Import` restores it; `Delete everything` resets the app.

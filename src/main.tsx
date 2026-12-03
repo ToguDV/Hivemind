@@ -16,5 +16,5 @@ createRoot(document.getElementById('root')!).render(
   reload in that case.
 */
 if (import.meta.hot) {
-  console.info('[BrainHive] HMR connected — edits update in place.')
+  console.info('[Hivemind] HMR connected — edits update in place.')
 }

@@ -43,9 +43,9 @@ export function TopBar({
   return (
     <header className="topbar">
       <div className="topbar__inner">
-        <a href="#/" className="brand" aria-label="BrainHive, go to the atlas">
+        <a href="#/" className="brand" aria-label="Hivemind, go to the atlas">
           <HexMark />
-          <span className="brand__name">BrainHive</span>
+          <span className="brand__name">Hivemind</span>
         </a>
 
         <nav className="topnav" aria-label="Sections">
@@ -239,14 +239,14 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
 
 export function Intro() {
   return (
-    <div className="intro" role="dialog" aria-modal="true" aria-label="Welcome to BrainHive">
+    <div className="intro" role="dialog" aria-modal="true" aria-label="Welcome to Hivemind">
       <svg className="intro__hex" viewBox="0 0 100 100" aria-hidden="true">
         <polygon points="50,3 93,27.5 93,72.5 50,97 7,72.5 7,27.5" fill="none" stroke="currentColor" strokeWidth="0.35" />
       </svg>
       <div className="intro__inner">
         <div className="intro__brand">
           <HexMark size={28} />
-          <span>BrainHive</span>
+          <span>Hivemind</span>
         </div>
         <h1 className="intro__title">An atlas you work on.</h1>
         <p className="intro__lead">

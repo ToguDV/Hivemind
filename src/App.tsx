@@ -27,9 +27,9 @@ export default function App() {
             ? 'Progress'
             : route.name === 'node'
               ? (getNode(route.id)?.title ?? route.id)
-              : 'BrainHive'
+              : 'Hivemind'
     document.title =
-      route.name === 'map' ? 'BrainHive — Go deeper, not wider' : `${title} · BrainHive`
+      route.name === 'map' ? 'Hivemind — Go deeper, not wider' : `${title} · Hivemind`
   }, [route])
 
   return (

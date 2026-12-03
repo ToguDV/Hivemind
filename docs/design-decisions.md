@@ -1,6 +1,6 @@
 # Design decisions
 
-A record of the decisions behind the BrainHive redesign. It is not a catalogue of styles: it is the reason for each one, which alternative was discarded and how it was verified. The living system is in `src/styles/base.css` and `src/styles/palettes.css`; this is the minutes.
+A record of the decisions behind the Hivemind redesign. It is not a catalogue of styles: it is the reason for each one, which alternative was discarded and how it was verified. The living system is in `src/styles/base.css` and `src/styles/palettes.css`; this is the minutes.
 
 ---
 

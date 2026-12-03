@@ -8,7 +8,9 @@ import { migrateLegacyState } from './legacy'
 
 export const DAILY_RATION = 12
 export const MAX_REFILLS = 6
-const STORAGE_KEY = 'brainhive.v1'
+const STORAGE_KEY = 'hivemind.v1'
+/** Saves written before the rename, read once so progress is not lost. */
+const LEGACY_STORAGE_KEY = 'brainhive.v1'
 const VERSION = 1
 
 export interface Writing {
@@ -223,7 +225,7 @@ function normalizeState(parsed: unknown): State {
 
 function load(): State {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY)
     if (!raw) return defaultState()
     return normalizeState(migrateLegacyState(JSON.parse(raw)))
   } catch {
@@ -474,7 +476,7 @@ export function importJSON(raw: string): { ok: boolean; message: string } {
   try {
     const parsed = JSON.parse(raw) as Partial<State>
     if (!parsed || typeof parsed !== 'object' || !parsed.nodes || typeof parsed.nodes !== 'object') {
-      return { ok: false, message: 'That file does not look like a BrainHive backup.' }
+      return { ok: false, message: 'That file does not look like a Hivemind backup.' }
     }
     const merged = normalizeState(migrateLegacyState(parsed))
     commit(merged)
