@@ -1,6 +1,8 @@
 export type ThemeId =
   | 'philosophy'
+  | 'language'
   | 'history'
+  | 'economics'
   | 'science'
   | 'technology'
   | 'psychology'
@@ -45,6 +47,20 @@ export const THEMES: Theme[] = [
     ],
   },
   {
+    id: 'language',
+    name: 'Language',
+    latin: 'Lingua',
+    tagline: 'Meaning is made in use, not in dictionaries.',
+    anchor: [-0.58, -0.62],
+    labelSide: 'top',
+    subthemes: [
+      { id: 'semantics', name: 'Meaning', blurb: 'What a word does that no definition can do.' },
+      { id: 'rhetoric', name: 'Rhetoric', blurb: 'Making an argument possible to hear.' },
+      { id: 'translation', name: 'Translation', blurb: 'Deciding what to lose, and saying why.' },
+      { id: 'writing', name: 'Writing', blurb: 'Thinking at the speed of a sentence.' },
+    ],
+  },
+  {
     id: 'history',
     name: 'History',
     latin: 'Historia',
@@ -56,6 +72,20 @@ export const THEMES: Theme[] = [
       { id: 'history-of-ideas', name: 'History of ideas', blurb: 'How an idea travels and how it mutates on the way.' },
       { id: 'empires', name: 'Empires', blurb: 'Systems that administer difference at great scale.' },
       { id: 'archaeology', name: 'Archaeology', blurb: 'Reading the past in what people threw away.' },
+    ],
+  },
+  {
+    id: 'economics',
+    name: 'Economics',
+    latin: 'Oeconomia',
+    tagline: 'Incentives explain more than intentions do.',
+    anchor: [-0.12, 0.54],
+    labelSide: 'bottom',
+    subthemes: [
+      { id: 'incentives', name: 'Incentives', blurb: 'Why the rational move is often the bad one.' },
+      { id: 'markets', name: 'Markets', blurb: 'Coordination without a coordinator.' },
+      { id: 'commons', name: 'Commons', blurb: 'Shared resources and the rules that keep them.' },
+      { id: 'game-theory', name: 'Games', blurb: 'What strategy looks like when others also choose.' },
     ],
   },
   {

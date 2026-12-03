@@ -1,6 +1,8 @@
 import type { BrainNode } from '../types'
 import { philosophy } from './philosophy'
+import { language } from './language'
 import { history } from './history'
+import { economics } from './economics'
 import { science } from './science'
 import { technology } from './technology'
 import { psychology } from './psychology'
@@ -11,7 +13,9 @@ import { THEME_BY_ID } from '../taxonomy'
 
 export const NODES: BrainNode[] = [
   ...philosophy,
+  ...language,
   ...history,
+  ...economics,
   ...science,
   ...technology,
   ...psychology,

@@ -2,7 +2,7 @@
  * The app's palettes.
  *
  * Each palette lives in `src/styles/palettes.css`: it redefines paper, ink,
- * accent and the eight area inks. Here we only keep what the interface
+ * accent and the ten area inks. Here we only keep what the interface
  * needs to know: name, atmosphere and order.
  */
 export type PaletteId = 'paper' | 'slate' | 'night'

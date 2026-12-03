@@ -65,7 +65,7 @@ Four candidates were compared, rendered with the same content (headline, paragra
 - **Paper** (default), **Slate** and **Night**. The previous six palettes are removed.
 - Paper and Slate are low-chroma neutrals (not parchment, not peach, not lilac). Night is warm charcoal, not pure black.
 - A single **petrol** accent (`#3d5c66`) for focus and action. In Night it inverts to sage (`#9dbbae`).
-- The eight area inks stay deep and desaturated; colour appears in 8 px dots, 2 px rules and 5–20 % fills, never in saturated blocks.
+- The ten area inks stay deep and desaturated; colour appears in 8 px dots, 2 px rules and 5–20 % fills, never in saturated blocks.
 - Saturated coloured paper was discarded because it competes with the ink: the eye adapts luminance to the background and text loses sharpness in long sessions.
 - Contrast verified: primary ink ≥ 14:1, secondary ≥ 5.4:1, metadata ≥ 4.5:1, area inks ≥ 4.8:1 as text on paper. Night: metadata ≥ 4.7:1 on surfaces.
 - `color-scheme` per palette and `meta[name=theme-color]` kept in sync so the browser bar follows Night.

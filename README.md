@@ -52,7 +52,7 @@ Shortcuts: `/` opens search, `Esc` closes it. On the map, drag to move, scroll o
 src/
   content/
     types.ts          node, unit, exercise and link model
-    taxonomy.ts       8 themes, colours, subthemes and anchors
+    taxonomy.ts       10 themes, colours, subthemes and anchors
     nodes/            one file per theme (4 nodes each)
     mapLabels.ts      short names for the honeycomb
   features/
@@ -76,7 +76,7 @@ src/
 
 The silhouette is a closed polyline smoothed with Catmull-Rom (`src/lib/brain.ts`). A hexagonal grid is generated over it and cells whose centre falls outside the polygon are discarded. The grid is clipped against that silhouette, so the honeycomb never opens holes.
 
-Each cell is assigned to the theme whose **anchor** is closest (weighted distance), and within each theme nodes are placed by subtheme sector. The grid has **792 cells** (≈10× the first version) and the current 32 nodes occupy only 32 of them: the rest stays as **uncharted territory**, visible but not openable. It is real room for the next nodes.
+Each cell is assigned to the theme whose **anchor** is closest (weighted distance), and within each theme nodes are placed by subtheme sector. The grid has **792 cells** (≈10× the first version) and the current 40 nodes occupy only 40 of them: the rest stays as **uncharted territory**, visible but not openable. It is real room for the next nodes.
 
 Navigation has three scales:
 
@@ -139,7 +139,7 @@ Content rules the app relies on:
 - **Connections explain the mechanism.** A synapse requires ≥12 words: “they are similar” does not count.
 - **Sources are cited.** Every unit can carry its reference; the node gathers the bibliography in the margin.
 
-The current 32 nodes add up to ~11,000 words of theory and ~4,000 of practice prompts. There are 8 nodes with a full path (`tier: 'lesson'`) and 24 with a single layer (`depth`), designed for the community to complete.
+The current 40 nodes add up to ~12,500 words of theory and ~5,000 of practice prompts. There are 10 nodes with a full path (`tier: 'lesson'`) and 30 with a single layer (`depth`), designed for the community to complete.
 
 ---
 
@@ -225,7 +225,7 @@ Three low-saturation atmospheres, selectable in `Progress → Appearance`. The c
 | **Slate** | cool grey, study light | `#eaeef1` · `#1c2126` · `#3c576a` |
 | **Night** | warm charcoal, reading in the dark | `#171916` · `#e7e5dc` · `#9dbbae` |
 
-Every palette redefines paper, ink and its mid-tones, the accent, the danger colour and the eight area inks. Everything else — rules, washes, surfaces, shadows — is derived from those channels in `base.css`. Area inks were validated to keep ≥ 4.8:1 as text on paper and remain distinguishable from each other without reaching saturation.
+Every palette redefines paper, ink and its mid-tones, the accent, the danger colour and the ten area inks. Everything else — rules, washes, surfaces, shadows — is derived from those channels in `base.css`. Area inks were validated to keep ≥ 4.8:1 as text on paper and remain distinguishable from each other without reaching saturation.
 
 The SVG reads the tokens with `src/lib/tokens.ts` (`token()`, `withAlpha()`); when the palette changes the cache is cleared (`clearTokenCache()`).
 
@@ -242,7 +242,7 @@ The SVG (honeycomb, silhouette, icons) does not repeat colours: it reads them fr
 Done in this v1:
 
 - A honeycomb of 792 cells (≈10×) with overview, travel to the lobe, pan/zoom, filters, subthemes and node sheet.
-- 32 nodes, 79 units and 72 open practices across 8 themes.
+- 40 nodes, 99 units and 90 open practices across 10 themes.
 - Lesson with progress, verifiable criteria, synapses and nuances.
 - Rationed feed with claim, question, drill and connection cards.
 - Statistics, constellation, export/import and local persistence.
@@ -251,7 +251,7 @@ Ideas for later:
 
 - **Creator mode**: turn an empty cell into a node of your own (with local review and a content template).
 - **Optional end-to-end encrypted sync** (still without a backend of its own).
-- **More layers** in the 24 depth nodes and a second lesson per theme.
+- **More layers** in the 30 depth nodes and a second lesson per theme.
 - **Spaced review** of the practices, not of the data.
 - **Connection heat map** to see which synapses are missing.
 

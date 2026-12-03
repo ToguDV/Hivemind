@@ -3,7 +3,7 @@
 
   Three atmospheres, all low-saturation and built for long sessions:
   warm paper, cool grey and night. Each block defines paper, ink and the
-  eight area inks; the rest of the system (rules, washes, surfaces,
+  ten area inks; the rest of the system (rules, washes, surfaces,
   shadows) is derived in base.css.
 
   The selectors deliberately omit `html`: a swatch of the selector can
@@ -30,7 +30,9 @@
   --danger-rgb: 138 61 52;
 
   --theme-ink-philosophy: #7a6533;
+  --theme-ink-language: #3a6b74;
   --theme-ink-history: #855342;
+  --theme-ink-economics: #8a5a2b;
   --theme-ink-science: #3c6178;
   --theme-ink-technology: #3d6b5a;
   --theme-ink-psychology: #7e5464;
@@ -59,7 +61,9 @@
   --danger-rgb: 130 58 55;
 
   --theme-ink-philosophy: #77663a;
+  --theme-ink-language: #3a6a73;
   --theme-ink-history: #7d5748;
+  --theme-ink-economics: #8a5a2b;
   --theme-ink-science: #3a627c;
   --theme-ink-technology: #3f6a63;
   --theme-ink-psychology: #7a5867;
@@ -88,7 +92,9 @@
   --danger-rgb: 208 139 127;
 
   --theme-ink-philosophy: #c2a464;
+  --theme-ink-language: #8ec3c9;
   --theme-ink-history: #c08b72;
+  --theme-ink-economics: #c79b6f;
   --theme-ink-science: #86a9bf;
   --theme-ink-technology: #8bb5a2;
   --theme-ink-psychology: #c293a3;
