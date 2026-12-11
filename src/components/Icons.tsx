@@ -35,6 +35,16 @@ export function IconClose(p: P) {
   )
 }
 
+export function IconMore(p: P) {
+  return (
+    <svg {...base(p)}>
+      <circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
+      <circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
 export function IconPlus(p: P) {
   return (
     <svg {...base(p)}>

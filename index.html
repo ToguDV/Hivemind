@@ -8,12 +8,12 @@
       name="description"
       content="A living atlas of knowledge. Instead of endless videos, a honeycomb of ideas you go deeper into: theory, practice and your own words."
     />
-    <meta name="theme-color" content="#F4F1EA" />
+    <meta name="theme-color" content="#EAEEF1" />
     <script>
       /* The palette is applied before the first paint: no flash. */
-      var palette = 'paper'
+      var palette = 'slate'
       /* Older saves used Spanish palette ids; the store migrates them too. */
-      var legacy = { papel: 'paper', pizarra: 'slate', noche: 'night' }
+      var legacy = { papel: 'slate', pizarra: 'slate', noche: 'night' }
       try {
         var saved = JSON.parse(
           localStorage.getItem('hivemind.v1') || localStorage.getItem('brainhive.v1') || 'null',
@@ -21,6 +21,8 @@
         if (saved && saved.settings && saved.settings.palette) palette = saved.settings.palette
       } catch (e) {}
       if (legacy[palette]) palette = legacy[palette]
+      /* A removed palette (e.g. 'paper') in an older save falls back to the default. */
+      if (palette !== 'slate' && palette !== 'night') palette = 'slate'
       document.documentElement.dataset.palette = palette
     </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />

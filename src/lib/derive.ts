@@ -3,6 +3,13 @@ import { THEMES, type ThemeId } from '../content/taxonomy'
 import type { BrainNode, Exercise } from '../content/types'
 import { dayKey } from './format'
 import { rationLeft, type State } from './store'
+import {
+  buildPath,
+  clampIndex,
+  firstPendingIndex,
+  SYNTHESIS_CHARS,
+  type Step,
+} from './path'
 
 /* ──────────────────── Progress and mastery ──────────────────── */
 
@@ -13,7 +20,8 @@ export function masteryOf(state: State, node: BrainNode): number {
   const firstWriting = Object.keys(p.writings).length > 0
   const practice = node.exercises.every((e) => Boolean(p.writings[e.id]))
   const synthesis =
-    state.synapses.some((s) => s.from === node.id || s.to === node.id) || p.note.trim().length >= 40
+    state.synapses.some((s) => s.from === node.id || s.to === node.id) ||
+    p.note.trim().length >= SYNTHESIS_CHARS
   let level = 1
   if (theory) level = 2
   if (theory && firstWriting) level = 3
@@ -30,6 +38,96 @@ export const MASTERY_LABELS = [
   'Practice complete',
   'Synthesised',
 ]
+
+/* ──────────────────── The path through a node ──────────────────── */
+
+export interface PathView {
+  steps: Step[]
+  step: Step
+  index: number
+  total: number
+  done: Set<string>
+  /** Finished steps, closing included when everything else is done. */
+  doneCount: number
+  /** First step still owed: where a global “Continue” should land. */
+  pendingIndex: number
+  complete: boolean
+}
+
+/**
+ * The saved cursor plus everything the store knows. Steps that represent work
+ * (practices, the synthesis, the connection) are derived from the work itself:
+ * clicking past them never marks them as done, and undoing the work unmarks
+ * them. Only steps with no content rule — the cover and the paragraphs before
+ * the last one of a unit — keep the flag navigation records.
+ */
+export function pathView(state: State, node: BrainNode): PathView {
+  const steps = buildPath(node)
+  const p = state.nodes[node.id]
+  const stored = new Set<string>(p?.path?.done ?? [])
+  const hasSynapse = state.synapses.some((s) => s.from === node.id || s.to === node.id)
+  const note = p?.note.trim() ?? ''
+  const done = new Set<string>()
+
+  for (const step of steps) {
+    if (step.kind === 'practice') {
+      if (p?.writings[step.exercise.id]) done.add(step.id)
+    } else if (step.kind === 'read') {
+      // A walked paragraph, or a unit already marked read (older saves mark the
+      // whole unit at once).
+      if (stored.has(step.id) || p?.unitsRead.includes(step.unit.id)) done.add(step.id)
+    } else if (step.kind === 'connect') {
+      if (hasSynapse) done.add(step.id)
+    } else if (step.kind === 'synthesis') {
+      if (note.length >= SYNTHESIS_CHARS || hasSynapse) done.add(step.id)
+    }
+  }
+
+  // Same rule as the migration: starting the lesson means the cover is walked.
+  if (done.size > 0 || stored.has('open')) done.add('open')
+
+  // Finished means the depth work is done, not that the path was clicked to the
+  // end: same rule as the honey (level 5), so the closing step, the sheet and
+  // the atlas never contradict each other.
+  const complete = masteryOf(state, node) >= 5
+  // The connection and the closing are optional ends: when the depth work is
+  // done they join the set, so the counter, the ticks and the drawer index are
+  // three views of the same fact instead of three different rules.
+  if (complete) {
+    done.add('connect')
+    done.add('close')
+  }
+  const doneCount = done.size
+  const index = clampIndex(p?.path?.index ?? 0, steps.length)
+  return {
+    steps,
+    step: steps[index],
+    index,
+    total: steps.length,
+    done,
+    doneCount,
+    pendingIndex: firstPendingIndex(steps, done),
+    complete,
+  }
+}
+
+/**
+ * The node the atlas should offer to continue: the one whose path was touched
+ * last. Ranked on the path cursor only — starring a node or weaving a synapse
+ * stamps `openedAt` and used to hijack “Continue”.
+ */
+export function resumeLink(state: State): { id: string; step: string } | undefined {
+  let best: { id: string; at: string; step: string } | null = null
+  for (const [id, p] of Object.entries(state.nodes)) {
+    const node = NODE_BY_ID.get(id)
+    const at = p.path?.updatedAt
+    if (!node || !at) continue
+    const view = pathView(state, node)
+    if (view.complete) continue
+    if (!best || at > best.at) best = { id, at, step: view.steps[view.pendingIndex].id }
+  }
+  return best ? { id: best.id, step: best.step } : undefined
+}
 
 export function masteryCount(state: State): number[] {
   const counts = [0, 0, 0, 0, 0, 0]

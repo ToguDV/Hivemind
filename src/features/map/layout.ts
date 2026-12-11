@@ -43,7 +43,12 @@ export interface Layout {
   hexPath: string
 }
 
-/** Path of a pointy-top hexagon, centred at 0,0. */
+/** Vertices of the pointy-top hexagon at `SIZE`, centred at 0,0. */
+export const HEX_POINTS: Array<[number, number]> = Array.from({ length: 6 }, (_, i) => {
+  const a = (Math.PI / 180) * (60 * i - 30)
+  return [SIZE * Math.cos(a), SIZE * Math.sin(a)]
+})
+
 export function hexPath(size = SIZE, inset = 0): string {
   const s = size - inset
   const pts: string[] = []

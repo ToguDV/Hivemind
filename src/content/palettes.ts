@@ -5,7 +5,7 @@
  * accent and the ten area inks. Here we only keep what the interface
  * needs to know: name, atmosphere and order.
  */
-export type PaletteId = 'paper' | 'slate' | 'night'
+export type PaletteId = 'slate' | 'night'
 
 export interface Palette {
   id: PaletteId
@@ -14,11 +14,6 @@ export interface Palette {
 }
 
 export const PALETTES: Palette[] = [
-  {
-    id: 'paper',
-    name: 'Paper',
-    note: 'Warm neutral, soft ink.',
-  },
   {
     id: 'slate',
     name: 'Slate',
@@ -33,7 +28,7 @@ export const PALETTES: Palette[] = [
 
 export const PALETTE_BY_ID = new Map(PALETTES.map((palette) => [palette.id, palette]))
 
-export const DEFAULT_PALETTE: PaletteId = 'paper'
+export const DEFAULT_PALETTE: PaletteId = 'slate'
 
 export function isPaletteId(value: unknown): value is PaletteId {
   return typeof value === 'string' && PALETTE_BY_ID.has(value as PaletteId)

@@ -34,15 +34,24 @@ export default function App() {
 
   return (
     <div className={`app${route.name === 'today' || !state.settings.introSeen ? ' app--locked' : ''}`}>
-      <a className="skip" href="#content">
+      <a
+        className="skip"
+        href="#content"
+        onClick={(event) => {
+          // The router reads the hash: a bare `#content` used to parse as the
+          // atlas and throw keyboard users out of the node they were reading.
+          event.preventDefault()
+          document.getElementById('content')?.focus()
+        }}
+      >
         Skip to content
       </a>
       <TopBar route={route} onSearch={openSearch} streak={state.streak.current} ration={rationLeft(state)} />
-      <main className="page" id="content">
+      <main className="page" id="content" tabIndex={-1}>
         {route.name === 'map' && <MapPage />}
         {route.name === 'today' && <FeedPage />}
         {route.name === 'progress' && <YouPage />}
-        {route.name === 'node' && <NodePage id={route.id} />}
+        {route.name === 'node' && <NodePage id={route.id} step={route.step} />}
       </main>
       <BottomNav route={route} />
       {searchOpen && <SearchModal onClose={closeSearch} />}

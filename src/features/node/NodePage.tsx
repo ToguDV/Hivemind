@@ -1,34 +1,47 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { NODES, NODE_BY_ID, getNode } from '../../content/nodes'
+/**
+ * A node is a path, not a page.
+ *
+ * Opening a node used to pour the whole thing on screen: four units of theory,
+ * three practices, connections, nuances, notes and sources at once. Now the
+ * node opens on the step you left and shows exactly one thing: the paragraph
+ * you were reading, the practice you were writing, the idea to keep.
+ *
+ * The cursor lives in the store *and* in the URL, so the browser's back button
+ * walks the path and a reload lands where it should.
+ */
+
+import { useEffect, useRef, useState } from 'react'
+import { getNode } from '../../content/nodes'
 import { THEME_BY_ID } from '../../content/taxonomy'
-import type { BrainNode, Exercise, Unit } from '../../content/types'
-import { useBrain, addContribution, addSynapse, markUnitRead, removeContribution, removeSynapse, saveWriting, setNote, toggleConstellation, unmarkUnitRead, visitNode } from '../../lib/store'
-import { countWords, formatDate } from '../../lib/format'
-import { masteryOf } from '../../lib/derive'
+import type { BrainNode } from '../../content/types'
+import { masteryOf, pathView } from '../../lib/derive'
+import { DRAFT_MIN_WORDS, clampIndex, forwardLabel, readStepId, stepLabels } from '../../lib/path'
+import {
+  advancePath,
+  getState,
+  markStepVisited,
+  markUnitRead,
+  saveDraft,
+  saveWriting,
+  setPathStep,
+  useBrain,
+  visitNode,
+} from '../../lib/store'
+import { countWords } from '../../lib/format'
+import { navigate } from '../../lib/router'
+import { inkVar } from '../../lib/inks'
 import {
   Honey,
   IconArrowLeft,
   IconArrowRight,
-  IconBook,
-  IconCheck,
-  IconClock,
-  IconLink,
-  IconPen,
-  IconTrash,
+  IconMore,
 } from '../../components/Icons'
-import { navigate } from '../../lib/router'
-import { inkVar } from '../../lib/inks'
+import { MorePanel } from './MorePanel'
+import { StepBody } from './steps'
+import { useDraft } from './composers'
 import '../../styles/node.css'
 
-const KIND_LABEL: Record<Exercise['kind'], string> = {
-  writing: 'Writing',
-  comparison: 'Comparison',
-  connection: 'Connection',
-  practice: 'Practice',
-  hypothesis: 'Hypothesis',
-}
-
-export function NodePage({ id }: { id: string }) {
+export function NodePage({ id, step }: { id: string; step?: string }) {
   const node = getNode(id)
 
   useEffect(() => {
@@ -46,61 +59,200 @@ export function NodePage({ id }: { id: string }) {
     )
   }
 
-  return <NodeView node={node} />
+  // Keyed by node: node→node navigation must remount (focus, answer, panel and
+  // the pending cursor all belong to one lesson, not to the route slot).
+  return <NodeSession key={node.id} node={node} stepId={step} />
 }
 
-function NodeView({ node }: { node: BrainNode }) {
+function NodeSession({ node, stepId }: { node: BrainNode; stepId?: string }) {
   const state = useBrain()
-  const opened = useRef<string | null>(null)
+  const view = pathView(state, node)
+  const steps = view.steps
 
-  useEffect(() => {
-    if (opened.current === node.id) return
-    opened.current = node.id
-    visitNode(node.id)
-  }, [node])
+  // A move commits the store and then the URL; until the route catches up the
+  // stale step in the URL must not win, or the cursor is written backwards and
+  // the step body remounts twice.
+  const pendingStep = useRef<string | null>(null)
+
+  // The URL wins when it names a real step; otherwise the saved cursor does.
+  const urlIndex = stepId ? steps.findIndex((s) => s.id === stepId) : -1
+  const urlIsStale = pendingStep.current !== null && pendingStep.current !== stepId
+  const index = urlIsStale
+    ? clampIndex(view.index, steps.length)
+    : urlIndex >= 0
+      ? clampIndex(urlIndex, steps.length)
+      : view.index
+  const step = steps[index]
+  const labels = stepLabels(step, node)
 
   const theme = THEME_BY_ID[node.theme]
   const subtheme = theme.subthemes.find((s) => s.id === node.subtheme)
-  const progress = state.nodes[node.id]
   const level = masteryOf(state, node)
-  const unitsRead = progress?.unitsRead ?? []
-  const written = Object.keys(progress?.writings ?? {})
-  const inConstellation = state.constellation.includes(node.id)
-  const userSynapses = state.synapses.filter((s) => s.from === node.id || s.to === node.id)
-  const contributions = state.contributions.filter((c) => c.nodeId === node.id)
-  const links = node.links
-    .map((l) => ({ why: l.why, node: NODE_BY_ID.get(l.node) }))
-    .filter((l): l is { why: string; node: BrainNode } => Boolean(l.node))
-  const backlinks = useMemo(
-    () =>
-      NODES.filter((n) => n.id !== node.id && n.links.some((l) => l.node === node.id)).map((n) => ({
-        node: n,
-        why: n.links.find((l) => l.node === node.id)?.why ?? '',
-      })),
-    [node.id],
-  )
-  /** One entry per neighbour, even when the link runs both ways. */
-  const neighbors = useMemo(() => {
-    const map = new Map<string, { node: BrainNode; why: string }>()
-    for (const link of links) map.set(link.node.id, link)
-    for (const back of backlinks) if (!map.has(back.node.id)) map.set(back.node.id, back)
-    return [...map.values()]
-  }, [links, backlinks])
-  const nextInTheme = useMemo(() => {
-    const peers = NODES.filter((n) => n.theme === node.theme && n.id !== node.id)
-    const idx = peers.findIndex((n) => n.tier === 'lesson')
-    return peers[idx >= 0 ? idx : 0]
-  }, [node])
+
+  const [more, setMore] = useState(false)
+  const [answer, setAnswer] = useState('')
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const openedRef = useRef<string | null>(null)
+  // Id of the step that already took focus: seeding it with the current step on
+  // mount would skip the first announcement, and a boolean would be reset to
+  // false by StrictMode's replay, focusing twice.
+  const focusedStep = useRef<string | null>(null)
+  // The answer as the user last set it (or as it was seeded). It is deliberately
+  // NOT assigned during render: under StrictMode the leave-flush runs before the
+  // seed has been applied to state, and an empty answer would delete the draft
+  // the user just resumed.
+  const answerRef = useRef('')
+  const setAnswerText = (text: string) => {
+    answerRef.current = text
+    setAnswer(text)
+  }
+
+  const practiceId = step.kind === 'practice' ? step.exercise.id : null
+  const savedWriting = practiceId ? state.nodes[node.id]?.writings[practiceId] : undefined
+
+  /* The node is opened once per visit, whatever step it lands on. */
+  useEffect(() => {
+    if (openedRef.current === node.id) return
+    openedRef.current = node.id
+    visitNode(node.id)
+  }, [node.id])
+
+  /* Every practice step starts with its draft (or its registered answer). */
+  useEffect(() => {
+    if (!practiceId) {
+      setAnswerText('')
+      return
+    }
+    const progress = getState().nodes[node.id]
+    setAnswerText(progress?.drafts[practiceId]?.text ?? progress?.writings[practiceId]?.text ?? '')
+  }, [practiceId, node.id])
+
+  /**
+   * Showing a paragraph is what records it, and showing the last paragraph of a
+   * unit is what credits the unit. Doing it here — and not in the buttons that
+   * move the cursor — is what makes the browser's back button, the header's
+   * Atlas link and the bottom navigation behave like Continue.
+   *
+   * The previous paragraph must have been walked: jumping straight to "unit 5,
+   * part 2" from the panel must not tick the paragraphs that were never shown.
+   */
+  useEffect(() => {
+    if (step.kind !== 'read') return
+    const progress = getState().nodes[node.id]
+    const walked = new Set(progress?.path?.done ?? [])
+    const reached = step.part === 0 || walked.has(readStepId(step.unit.id, step.part - 1))
+    if (step.part === step.parts - 1 && reached) markUnitRead(node.id, step.unit.id)
+    markStepVisited(node.id, step.id)
+    // `step` is rebuilt on every render by pathView: the dependency is the id.
+  }, [node.id, step.id])
+
+  useDraft(node.id, practiceId, answer)
+
+  /* Leaving a practice step — by button, by index or with the browser's back
+     button — flushes what has been written so far. 600 ms is enough to lose a
+     paragraph when someone clicks fast. `answerRef` holds the seeded or typed
+     text, so the StrictMode remount cannot flush an empty answer. */
+  useEffect(() => {
+    if (!practiceId) return
+    return () => saveDraft(node.id, practiceId, answerRef.current)
+  }, [practiceId, node.id])
+
+  /* Store cursor and URL are two views of the same fact: keep them together. */
+  useEffect(() => {
+    if (view.index !== index) setPathStep(node.id, index)
+  }, [view.index, index, node.id])
+
+  useEffect(() => {
+    if (pendingStep.current !== null && stepId === pendingStep.current) pendingStep.current = null
+  }, [stepId])
+
+  useEffect(() => {
+    if (stepId !== step.id) navigate({ name: 'node', id: node.id, step: step.id }, { replace: true })
+  }, [stepId, step.id, node.id])
+
+  /* Every step — the first one included — is a new page for a screen reader. */
+  useEffect(() => {
+    if (focusedStep.current === step.id) return
+    focusedStep.current = step.id
+    headingRef.current?.focus({ preventScroll: true })
+  }, [step.id])
+
+  const goTo = (target: number) => {
+    const next = clampIndex(target, steps.length)
+    // Clicking the step you are already on must not touch the URL: it would
+    // rewrite the history entry and swallow the next Back.
+    if (next === index) return
+    pendingStep.current = steps[next].id
+    setPathStep(node.id, next)
+    navigate({ name: 'node', id: node.id, step: steps[next].id })
+    window.scrollTo({ top: 0, behavior: 'auto' })
+  }
+
+  const advance = () => {
+    const next = index + 1
+    if (next >= steps.length) {
+      advancePath(node.id, step.id, index)
+      navigate({ name: 'map' })
+      return
+    }
+    pendingStep.current = steps[next].id
+    advancePath(node.id, step.id, next)
+    navigate({ name: 'node', id: node.id, step: steps[next].id })
+    window.scrollTo({ top: 0, behavior: 'auto' })
+  }
+
+  const register = () => {
+    if (step.kind !== 'practice') return
+    saveWriting(node.id, step.exercise.id, answer)
+    advance()
+  }
+
+  const words = countWords(answer)
+  const canContinue =
+    step.kind === 'practice' ? words >= DRAFT_MIN_WORDS || Boolean(savedWriting) : true
+
+  const forward = () => {
+    if (step.kind === 'close') {
+      navigate({ name: 'map' })
+      return
+    }
+    if (step.kind === 'practice') saveDraft(node.id, step.exercise.id, answer)
+    advance()
+  }
+
+  const back = () => {
+    if (index === 0) {
+      navigate({ name: 'map' })
+      return
+    }
+    goTo(index - 1)
+  }
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (more || event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+      if (event.key === 'ArrowRight') {
+        event.preventDefault()
+        if (canContinue) forward()
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault()
+        back()
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+    // The answer is part of the closure (the forward button saves it), so the
+    // listener is swapped as it changes. It is one listener: cheap enough.
+  }, [more, canContinue, answer, index, node.id])
 
   return (
-    <article
-      className="nodepage"
-      style={{ '--theme': inkVar(theme.id) } as React.CSSProperties}
-    >
-      <div className="nodepage__bar">
-        <div className="wrap nodepage__barinner">
+    <article className="session" style={{ '--theme': inkVar(theme.id) } as React.CSSProperties}>
+      <header className="session__bar">
+        <div className="session__barinner">
           <a
-            className="nodepage__back"
+            className="session__back"
             href="#/"
             onClick={(event) => {
               event.preventDefault()
@@ -109,546 +261,98 @@ function NodeView({ node }: { node: BrainNode }) {
           >
             <IconArrowLeft size={17} /> Atlas
           </a>
-          <div className="nodepage__crumbs">
+          <div className="session__crumbs">
             <span className="themebar__dot" />
             <span>{theme.name}</span>
             <span className="sep">›</span>
-            <span className="nodepage__sub">{subtheme?.name}</span>
+            <span className="session__sub">{subtheme?.name}</span>
           </div>
-          <div className="nodepage__baractions">
+          <div className="session__tools">
+            <span className="session__count" aria-hidden="true">
+              {view.doneCount}/{steps.length}
+            </span>
             <Honey level={level} />
             <button
-              className={`btn btn--sm ${inConstellation ? 'btn--ghost is-on' : 'btn--ghost'}`}
-              onClick={() => toggleConstellation(node.id)}
-              aria-pressed={inConstellation}
-              aria-label={inConstellation ? 'Remove from the constellation' : 'Add to the constellation'}
-              title={inConstellation ? 'Remove from the constellation' : 'Add to the constellation'}
+              className="iconbtn"
+              onClick={() => setMore(true)}
+              aria-label="Node panel: path, connections, notes"
+              aria-expanded={more}
+              title="Path, connections, notes"
             >
-              {inConstellation ? (
-                <>
-                  <IconCheck size={16} /> In constellation
-                </>
-              ) : (
-                <>
-                  <IconLink size={16} /> Constellation
-                </>
-              )}
+              <IconMore size={18} />
             </button>
           </div>
         </div>
-      </div>
-
-      <header className="nodehero">
-        <div className="wrap nodehero__inner">
-          <h1 className="nodehero__title">{node.title}</h1>
-          <p className="nodehero__thesis">{node.thesis}</p>
-          <div className="nodehero__meta">
-            <span>
-              <IconBook size={18} /> {node.units.length} units
-            </span>
-            <span>
-              <IconPen size={18} /> {node.exercises.length} practices
-            </span>
-            <span>
-              <IconClock size={18} /> {node.minutes} min
-            </span>
-          </div>
+        <div
+          className="stepbar"
+          role="progressbar"
+          aria-label="Lesson progress"
+          aria-valuemin={0}
+          aria-valuemax={steps.length}
+          aria-valuenow={view.doneCount}
+          aria-valuetext={`${view.doneCount} of ${steps.length} steps`}
+        >
+          {steps.map((item, i) => (
+            <span
+              key={item.id}
+              className={`stepbar__tick${view.done.has(item.id) ? ' is-done' : ''}${
+                i === index ? ' is-current' : ''
+              }`}
+            />
+          ))}
         </div>
       </header>
 
-      <div className="wrap nodepage__grid">
-        <div className="nodecol">
-          <section className="units" aria-label="Theory">
-            <div className="sectionhead">
-              <h2 className="sectionhead__title">Theory</h2>
-              <span className="meta">
-                {unitsRead.length}/{node.units.length}
-              </span>
-            </div>
-
-            {node.units.map((unit, index) => (
-              <UnitArticle
-                key={unit.id}
-                node={node}
-                unit={unit}
-                index={index}
-                read={unitsRead.includes(unit.id)}
-                first={index === 0}
-              />
-            ))}
-          </section>
-
-          <section className="practice" id="practice" aria-label="Practice">
-            <div className="sectionhead">
-              <h2 className="sectionhead__title">Practice</h2>
-              <span className="meta">
-                {written.length}/{node.exercises.length}
-              </span>
-            </div>
-
-            {node.exercises.map((exercise) => (
-              <ExerciseBlock key={`${node.id}-${exercise.id}`} node={node} exercise={exercise} />
-            ))}
-          </section>
-
-          <section className="weave" aria-label="Connections">
-            <div className="sectionhead">
-              <h2 className="sectionhead__title">Connections</h2>
-              <span className="meta">{userSynapses.length}</span>
-            </div>
-
-            <div className="weave__links">
-              {neighbors.map(({ node: other, why }) => (
-                <button
-                  key={other.id}
-                  className="weave__link"
-                  style={{ '--link': inkVar(other.theme) } as React.CSSProperties}
-                  onClick={() => navigate({ name: 'node', id: other.id })}
-                >
-                  <span className="weave__link-inner">
-                    <span className="themebar__name">{THEME_BY_ID[other.theme].name}</span>
-                    <b>{other.title}</b>
-                    <span className="weave__why">{why}</span>
-                  </span>
-                  <IconArrowRight size={17} />
-                </button>
-              ))}
-            </div>
-
-            {userSynapses.length > 0 && (
-              <div className="synapses">
-                {userSynapses.map((syn) => {
-                  const otherId = syn.from === node.id ? syn.to : syn.from
-                  const other = NODE_BY_ID.get(otherId)
-                  return (
-                    <div className="synapse" key={syn.id}>
-                      <div className="synapse__head">
-                        <span className="synapse__to">↔ {other?.title ?? otherId}</span>
-                        <button
-                          className="synapse__del"
-                          onClick={() => removeSynapse(syn.id)}
-                          aria-label="Delete connection"
-                        >
-                          <IconTrash size={15} />
-                        </button>
-                      </div>
-                      <p>{syn.why}</p>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-
-            <SynapseComposer node={node} />
-          </section>
-
-          <section className="contribs" aria-label="Nuances">
-            <div className="sectionhead">
-              <h2 className="sectionhead__title">Nuances</h2>
-              <span className="meta">{contributions.length}</span>
-            </div>
-            <ContributionComposer nodeId={node.id} />
-            {contributions.length > 0 && (
-              <div className="contriblist">
-                {contributions.map((c) => (
-                  <div className="contrib" key={c.id}>
-                    <div className="contrib__head">
-                      <span className="meta">
-                        {c.kind === 'card' ? 'From Today' : 'Nuance'} · {formatDate(c.createdAt)}
-                      </span>
-                      <button className="synapse__del" onClick={() => removeContribution(c.id)} aria-label="Delete nuance">
-                        <IconTrash size={15} />
-                      </button>
-                    </div>
-                    <p>{c.text}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <footer className="nodefoot">
-            <a className="nodefoot__back" href="#/">
-              <IconArrowLeft size={16} /> Atlas
-            </a>
-            {nextInTheme && (
-              <a className="nodefoot__next" href={`#/node/${nextInTheme.id}`}>
-                <span className="meta">Next in {theme.name}</span>
-                <b>
-                  {nextInTheme.title} <IconArrowRight size={16} />
-                </b>
-              </a>
-            )}
-          </footer>
-        </div>
-
-        <aside className="margin" aria-label="Progress and notes">
-          <div className="margin__block">
-            <div className="margin__head">
-              <span className="margin__title">Depth</span>
-              <Honey level={level} size="lg" />
-            </div>
-            <ul className="checks">
-              <li data-done={unitsRead.length === node.units.length}>
-                <CheckMark on={unitsRead.length === node.units.length} />
-                Theory
-                <em>
-                  {unitsRead.length}/{node.units.length}
-                </em>
-              </li>
-              <li data-done={written.length > 0}>
-                <CheckMark on={written.length > 0} />
-                First practice
-                <em>{written.length > 0 ? 'yes' : 'no'}</em>
-              </li>
-              <li data-done={node.exercises.every((e) => written.includes(e.id))}>
-                <CheckMark on={node.exercises.every((e) => written.includes(e.id))} />
-                Practice complete
-                <em>
-                  {written.length}/{node.exercises.length}
-                </em>
-              </li>
-              <li data-done={userSynapses.length > 0 || (progress?.note.trim().length ?? 0) >= 40}>
-                <CheckMark on={userSynapses.length > 0 || (progress?.note.trim().length ?? 0) >= 40} />
-                Synthesis
-                <em>{userSynapses.length > 0 || (progress?.note.trim().length ?? 0) >= 40 ? 'yes' : 'no'}</em>
-              </li>
-            </ul>
-          </div>
-
-          <div className="margin__block">
-            <div className="margin__head">
-              <span className="margin__title">Notes</span>
-            </div>
-            <MarginNotes key={`${node.id}-note`} nodeId={node.id} initial={progress?.note ?? ''} />
-          </div>
-
-          <div className="margin__block">
-            <div className="margin__head">
-              <span className="margin__title">Sources</span>
-            </div>
-            <ul className="sources">
-              {node.units
-                .filter((u) => u.source)
-                .map((u) => (
-                  <li key={u.id}>
-                    <span className="source__unit">{u.title}</span>
-                    <span className="source__label">{u.source?.label}</span>
-                  </li>
-                ))}
-            </ul>
-          </div>
-        </aside>
-      </div>
-    </article>
-  )
-}
-
-function CheckMark({ on }: { on: boolean }) {
-  return (
-    <span className={`checkmark${on ? ' is-on' : ''}`} aria-hidden="true">
-      <IconCheck size={12} />
-    </span>
-  )
-}
-
-function UnitArticle({
-  node,
-  unit,
-  index,
-  read,
-  first,
-}: {
-  node: BrainNode
-  unit: Unit
-  index: number
-  read: boolean
-  first: boolean
-}) {
-  return (
-    <article className={`unit${read ? ' is-read' : ''}`} id={unit.id}>
-      <div className="unit__head">
-        <span className="unit__num">{String(index + 1).padStart(2, '0')}</span>
-        <h3 className="unit__title">{unit.title}</h3>
-      </div>
-
-      <div className={`unit__body${first ? ' unit__body--lede' : ''}`}>
-        {unit.paragraphs.map((paragraph, i) => (
-          <p key={i}>{paragraph}</p>
-        ))}
-      </div>
-
-      {unit.idea && (
-        <blockquote className="unit__idea">
-          <span className="unit__ideahex" aria-hidden="true" />
-          {unit.idea}
-        </blockquote>
-      )}
-
-      {unit.aside && <p className="unit__aside">{unit.aside}</p>}
-
-      <div className="unit__foot">
-        {unit.source && <span className="unit__source">{unit.source.label}</span>}
-        <button
-          className={`readbtn${read ? ' is-read' : ''}`}
-          onClick={() => (read ? unmarkUnitRead(node.id, unit.id) : markUnitRead(node.id, unit.id))}
-          aria-pressed={read}
-        >
-          {read ? (
-            <>
-              <IconCheck size={15} /> Read
-            </>
-          ) : (
-            <>
-              <IconPen size={15} /> Mark as read
-            </>
-          )}
-        </button>
-      </div>
-    </article>
-  )
-}
-
-function ExerciseBlock({ node, exercise }: { node: BrainNode; exercise: Exercise }) {
-  const state = useBrain()
-  const saved = state.nodes[node.id]?.writings[exercise.id]
-  const [text, setText] = useState(saved?.text ?? '')
-  const [editing, setEditing] = useState(!saved)
-  const [checked, setChecked] = useState<boolean[]>(() => exercise.criteria.map(() => false))
-  const words = countWords(text)
-  const ready = words >= exercise.minWords
-  const savedWords = saved?.words ?? 0
-
-  useEffect(() => {
-    if (!editing && saved) setText(saved.text)
-  }, [saved, editing])
-
-  const submit = () => {
-    if (!ready) return
-    saveWriting(node.id, exercise.id, text)
-    setEditing(false)
-  }
-
-  return (
-    <article className={`exercise${saved ? ' is-done' : ''}`}>
-      <div className="exercise__head">
-        <span className="exercise__kind">{KIND_LABEL[exercise.kind]}</span>
-        <span className="meta">
-          {saved ? `${savedWords} words` : `at least ${exercise.minWords} words`}
-        </span>
-      </div>
-      <h3 className="exercise__title">{exercise.title}</h3>
-      <p className="exercise__prompt">{exercise.prompt}</p>
-
-      {exercise.scaffold && (
-        <div className="exercise__scaffold">
-          <ul>
-            {exercise.scaffold.map((s) => (
-              <li key={s}>{s}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {editing ? (
-        <>
-          <textarea
-            className="exercise__input"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            rows={8}
-            placeholder="Your words…"
-            aria-label={`Answer to ${exercise.title}`}
+      <div className="session__body">
+        <div className="step" key={step.id}>
+          <p className="step__eyebrow">{labels.eyebrow}</p>
+          <h1
+            className="step__title"
+            ref={headingRef}
+            tabIndex={-1}
+            // Paragraph 1 and 2 of a unit share the title: the part is what
+            // changed, and it must be announced with the heading.
+            aria-label={`${labels.eyebrow}. ${labels.heading}`}
+          >
+            {labels.heading}
+          </h1>
+          <StepBody
+            node={node}
+            step={step}
+            answer={answer}
+            onAnswer={setAnswerText}
+            onRegister={register}
+            onRestart={() => goTo(0)}
           />
-          <div className="exercise__composer">
-            <span className={`wordcount${ready ? ' is-ready' : ''}`} aria-live="polite">
-              {words} / {exercise.minWords} words
-            </span>
-            <div className="exercise__buttons">
-              {saved && (
-                <button className="btn btn--flat btn--sm" onClick={() => setEditing(false)}>
-                  Cancel
-                </button>
-              )}
-              <button className="btn btn--primary btn--sm" disabled={!ready} onClick={submit}>
-                {saved ? 'Update' : 'Register'}
-              </button>
-            </div>
-          </div>
-        </>
-      ) : (
-        <div className="exercise__saved">
-          <p>{saved?.text ?? text}</p>
-          <div className="exercise__savedfoot">
-            <span className="meta">Registered {saved ? formatDate(saved.savedAt) : ''}</span>
-            <div className="exercise__buttons">
-              <button className="btn btn--flat btn--sm" onClick={() => setEditing(true)}>
-                Edit
-              </button>
-              <button
-                className="btn btn--flat btn--sm"
-                onClick={() => {
-                  saveWriting(node.id, exercise.id, '')
-                  setText('')
-                  setEditing(true)
-                }}
-              >
-                Delete
-              </button>
-            </div>
-          </div>
         </div>
-      )}
+      </div>
 
-      <details className="exercise__criteria">
-        <summary>
-          <span>Criteria</span>
-          <span className="meta">
-            {checked.filter(Boolean).length}/{exercise.criteria.length}
+      <footer className="session__foot">
+        <div className="session__footinner">
+          <button className="btn btn--ghost session__prev" onClick={back}>
+            <IconArrowLeft size={16} /> Back
+          </button>
+          <span className="session__pos" aria-live="polite">
+            Step {index + 1} of {steps.length}
           </span>
-        </summary>
-        <ul>
-          {exercise.criteria.map((criterion, i) => (
-            <li key={criterion}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={checked[i]}
-                  onChange={() =>
-                    setChecked((prev) => prev.map((value, index) => (index === i ? !value : value)))
-                  }
-                />
-                <span>{criterion}</span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      </details>
+          <button className="btn btn--primary session__next" onClick={forward} disabled={!canContinue}>
+            {forwardLabel(step)} <IconArrowRight size={16} />
+          </button>
+        </div>
+      </footer>
+
+      {more && (
+        <MorePanel
+          node={node}
+          view={view}
+          editingNote={step.kind === 'synthesis'}
+          onClose={() => setMore(false)}
+          onGoTo={(target) => {
+            setMore(false)
+            goTo(target)
+          }}
+        />
+      )}
     </article>
   )
 }
-
-function SynapseComposer({ node }: { node: BrainNode }) {
-  const [target, setTarget] = useState('')
-  const [why, setWhy] = useState('')
-  const state = useBrain()
-  const options = useMemo(() => {
-    const existing = new Set<string>([node.id])
-    for (const syn of state.synapses) {
-      if (syn.from === node.id) existing.add(syn.to)
-      if (syn.to === node.id) existing.add(syn.from)
-    }
-    return NODES.filter((n) => !existing.has(n.id))
-  }, [node.id, state.synapses])
-  const ready = target.length > 0 && countWords(why) >= 12
-
-  return (
-    <div className="synapsecomposer">
-      <select value={target} onChange={(event) => setTarget(event.target.value)} aria-label="Target node">
-        <option value="">Choose another node…</option>
-        {THEME_ORDER.map((theme) => {
-          const group = options.filter((n) => n.theme === theme)
-          if (!group.length) return null
-          return (
-            <optgroup key={theme} label={THEME_BY_ID[theme].name}>
-              {group.map((n) => (
-                <option key={n.id} value={n.id}>
-                  {n.title}
-                </option>
-              ))}
-            </optgroup>
-          )
-        })}
-      </select>
-      <textarea
-        value={why}
-        onChange={(event) => setWhy(event.target.value)}
-        rows={3}
-        placeholder="The mechanism that joins them…"
-        aria-label="Why they connect"
-      />
-      <div className="synapsecomposer__foot">
-        <span className="wordcount">{countWords(why)} / 12</span>
-        <button
-          className="btn btn--ghost btn--sm"
-          disabled={!ready}
-          onClick={() => {
-            addSynapse(node.id, target, why)
-            setTarget('')
-            setWhy('')
-          }}
-        >
-          <IconLink size={16} /> Weave
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function ContributionComposer({ nodeId }: { nodeId: string }) {
-  const [text, setText] = useState('')
-  const words = countWords(text)
-  return (
-    <div className="contribcomposer">
-      <textarea
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        rows={3}
-        placeholder="An objection, an example, a doubt…"
-        aria-label="Add a nuance"
-      />
-      <div className="contribcomposer__foot">
-        <span className="wordcount">{words} words</span>
-        <button
-          className="btn btn--ghost btn--sm"
-          disabled={words < 8}
-          onClick={() => {
-            addContribution(nodeId, text)
-            setText('')
-          }}
-        >
-          Add
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function MarginNotes({ nodeId, initial }: { nodeId: string; initial: string }) {
-  const [value, setValue] = useState(initial)
-  const [status, setStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
-  const timer = useRef<number | null>(null)
-  const baseline = useRef(initial)
-
-  useEffect(() => {
-    if (value === baseline.current) return
-    setStatus('saving')
-    if (timer.current) window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => {
-      setNote(nodeId, value)
-      baseline.current = value
-      setStatus('saved')
-    }, 650)
-    return () => {
-      if (timer.current) window.clearTimeout(timer.current)
-    }
-  }, [value, nodeId])
-
-  return (
-    <div className="marginnotes">
-      <textarea
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-        rows={6}
-        placeholder="An idea of your own, a doubt…"
-        aria-label="Notes"
-      />
-      <div className="marginnotes__foot">
-        <span className="meta">{countWords(value)} words</span>
-        <span className="meta">{status === 'saved' ? 'saved' : status === 'saving' ? 'saving…' : ''}</span>
-      </div>
-    </div>
-  )
-}
-
-const THEME_ORDER = Object.keys(THEME_BY_ID) as Array<keyof typeof THEME_BY_ID>

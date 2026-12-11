@@ -5,13 +5,14 @@ import { THEME_BY_ID, type ThemeId } from '../content/taxonomy'
 import { DEFAULT_PALETTE, isPaletteId, type PaletteId } from '../content/palettes'
 import { clearTokenCache } from './tokens'
 import { migrateLegacyState } from './legacy'
+import { buildPath, clampIndex, firstPendingIndex, isEvidenceStep, legacyDone } from './path'
 
 export const DAILY_RATION = 12
 export const MAX_REFILLS = 6
 const STORAGE_KEY = 'hivemind.v1'
 /** Saves written before the rename, read once so progress is not lost. */
 const LEGACY_STORAGE_KEY = 'brainhive.v1'
-const VERSION = 1
+const VERSION = 2
 
 export interface Writing {
   text: string
@@ -39,11 +40,29 @@ export interface Contribution {
   createdAt: string
 }
 
+export interface PathState {
+  /** Step the lesson sits on: it outlives the page, so a half-read node resumes. */
+  index: number
+  /** Ids of finished steps. */
+  done: string[]
+  /** Last movement: the atlas uses it to offer the right “Continue”. */
+  updatedAt: string | null
+}
+
+/** Practice text that has been written but not registered: never lost. */
+export interface Draft {
+  text: string
+  words: number
+  at: string
+}
+
 export interface NodeProgress {
   openedAt: string | null
   unitsRead: string[]
   writings: Record<string, Writing>
+  drafts: Record<string, Draft>
   note: string
+  path: PathState
 }
 
 export interface FeedState {
@@ -71,8 +90,12 @@ export interface State {
   }
 }
 
+function emptyPath(): PathState {
+  return { index: 0, done: [], updatedAt: null }
+}
+
 function emptyNode(): NodeProgress {
-  return { openedAt: null, unitsRead: [], writings: {}, note: '' }
+  return { openedAt: null, unitsRead: [], writings: {}, drafts: {}, note: '', path: emptyPath() }
 }
 
 function defaultState(): State {
@@ -136,11 +159,50 @@ function normalizeState(parsed: unknown): State {
         if (writing) writings[eid] = writing
       }
     }
+    const drafts: Record<string, Draft> = {}
+    if (r.drafts && typeof r.drafts === 'object') {
+      for (const [eid, value] of Object.entries(r.drafts)) {
+        if (!validExercises.has(eid) || !value || typeof value !== 'object') continue
+        const d = value as Partial<Draft>
+        const text = str(d.text)
+        if (!text.trim()) continue
+        drafts[eid] = {
+          text,
+          words: Math.max(0, Math.round(num(d.words, countWords(text)))),
+          at: str(d.at, new Date().toISOString()),
+        }
+      }
+    }
+
+    const openedAt = typeof r.openedAt === 'string' ? r.openedAt : null
+    const note = str(r.note)
+    // The path is derived from the content, so saved ids are validated against it
+    // and whatever an older save had already done is folded in.
+    const steps = buildPath(node)
+    const validSteps = new Set(steps.map((step) => step.id))
+    const rawPath: Partial<PathState> = r.path && typeof r.path === 'object' ? r.path : {}
+    const legacy = legacyDone(node, { unitsRead: readings, writings, note })
+    const done = [...new Set([...legacy, ...strList(rawPath.done).filter((sid) => validSteps.has(sid))])]
+    const index =
+      typeof rawPath.index === 'number'
+        ? clampIndex(rawPath.index, steps.length)
+        : firstPendingIndex(steps, new Set(done))
+
     nodes[id] = {
-      openedAt: typeof r.openedAt === 'string' ? r.openedAt : null,
+      openedAt,
       unitsRead: readings,
       writings,
-      note: str(r.note),
+      drafts,
+      note,
+      path: {
+        index,
+        done,
+        // A constellation star or a synapse stamps `openedAt` without touching
+        // the path; only a save that has path work may fall back to it, or a
+        // reload would hand "Continue" back to the star.
+        updatedAt:
+          typeof rawPath.updatedAt === 'string' ? rawPath.updatedAt : legacy.length ? openedAt : null,
+      },
     }
   }
 
@@ -258,9 +320,26 @@ applyPalette(state.settings.palette)
 
 const listeners = new Set<() => void>()
 
+let warnedAboutQuota = false
+
 function persist() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    return
+  } catch {
+    /* Quota or no storage: try once more without the drafts, which are the
+       only part that can be regenerated, before giving up. */
+  }
+  try {
+    const slim: State = { ...state, nodes: {} }
+    for (const [id, progress] of Object.entries(state.nodes)) {
+      slim.nodes[id] = { ...progress, drafts: {} }
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(slim))
+    if (!warnedAboutQuota) {
+      warnedAboutQuota = true
+      console.warn('[Hivemind] Storage is full: progress is saved without drafts.')
+    }
   } catch {
     /* No storage: the session carries on in memory. */
   }
@@ -308,12 +387,18 @@ export function visitNode(nodeId: string) {
   update((draft) => {
     const p = draft.nodes[nodeId] ?? emptyNode()
     if (!p.openedAt) p.openedAt = new Date().toISOString()
+    // Visiting is touching: the atlas ranks “Continue” on this, so starring a
+    // node or weaving a synapse (which only stamp openedAt) cannot hijack it.
+    p.path.updatedAt = new Date().toISOString()
     draft.nodes[nodeId] = p
     touchStreak(draft)
   })
 }
 
 export function markUnitRead(nodeId: string, unitId: string) {
+  // Idempotent, and silent when it has nothing to do: it is called from a
+  // render-driven effect, so committing an unchanged state would loop.
+  if (state.nodes[nodeId]?.unitsRead.includes(unitId)) return
   update((draft) => {
     const p = draft.nodes[nodeId] ?? emptyNode()
     if (!p.openedAt) p.openedAt = new Date().toISOString()
@@ -343,9 +428,83 @@ export function saveWriting(nodeId: string, exerciseId: string, text: string) {
       delete p.writings[exerciseId]
     } else {
       p.writings[exerciseId] = { text: clean, words: countWords(clean), savedAt: new Date().toISOString() }
+      // Registered: the draft has done its job.
+      delete p.drafts[exerciseId]
       touchStreak(draft)
     }
     draft.nodes[nodeId] = p
+  })
+}
+
+/**
+ * Autosaves a practice in progress. Deliberately silent: a draft gives no
+ * honey and does not touch the streak, it only makes sure nothing is lost
+ * when the session is abandoned halfway.
+ */
+export function saveDraft(nodeId: string, exerciseId: string, text: string) {
+  const progress = state.nodes[nodeId]
+  if ((progress?.drafts[exerciseId]?.text ?? '') === text) return
+  // Already registered word for word (saveWriting trims): a draft would only be
+  // noise, and the leave-flush would resurrect the one it just deleted.
+  if (progress?.writings[exerciseId]?.text === text.trim()) return
+  update((draft) => {
+    const p = draft.nodes[nodeId] ?? emptyNode()
+    if (!p.openedAt) p.openedAt = new Date().toISOString()
+    if (text.trim()) {
+      p.drafts[exerciseId] = { text, words: countWords(text), at: new Date().toISOString() }
+    } else {
+      delete p.drafts[exerciseId]
+    }
+    draft.nodes[nodeId] = p
+  })
+}
+
+/* ── The path through a node ─────────────────────────────────── */
+
+/** Moves the cursor without completing anything: “back”, or reopening. */
+export function setPathStep(nodeId: string, index: number) {
+  update((draft) => {
+    const p = draft.nodes[nodeId] ?? emptyNode()
+    if (!p.openedAt) p.openedAt = new Date().toISOString()
+    const node = NODE_BY_ID.get(nodeId)
+    p.path.index = node ? clampIndex(index, buildPath(node).length) : Math.max(0, Math.round(index))
+    p.path.updatedAt = new Date().toISOString()
+    draft.nodes[nodeId] = p
+  })
+}
+
+/**
+ * Records a step the reader has seen, without moving. Used by the step view
+ * itself: showing a paragraph is what counts, so the browser's back button or
+ * the atlas link — which never reach the footer — cannot drop the credit.
+ */
+export function markStepVisited(nodeId: string, stepId: string) {
+  if (isEvidenceStep(stepId)) return
+  if (state.nodes[nodeId]?.path?.done.includes(stepId)) return
+  update((draft) => {
+    const p = draft.nodes[nodeId] ?? emptyNode()
+    if (!p.openedAt) p.openedAt = new Date().toISOString()
+    if (!p.path.done.includes(stepId)) p.path.done.push(stepId)
+    p.path.updatedAt = new Date().toISOString()
+    draft.nodes[nodeId] = p
+  })
+}
+
+/** Completes a step and moves the cursor in one write, so they never disagree. */
+export function advancePath(nodeId: string, doneStepId: string, index: number) {
+  update((draft) => {
+    const p = draft.nodes[nodeId] ?? emptyNode()
+    if (!p.openedAt) p.openedAt = new Date().toISOString()
+    // Walking past a practice or the synthesis is not doing it: those steps are
+    // completed by their content, so navigation must not claim them.
+    if (!isEvidenceStep(doneStepId) && !p.path.done.includes(doneStepId)) {
+      p.path.done.push(doneStepId)
+    }
+    const node = NODE_BY_ID.get(nodeId)
+    p.path.index = node ? clampIndex(index, buildPath(node).length) : Math.max(0, Math.round(index))
+    p.path.updatedAt = new Date().toISOString()
+    draft.nodes[nodeId] = p
+    touchStreak(draft)
   })
 }
 

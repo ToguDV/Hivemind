@@ -1,20 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NODES, NODE_BY_ID, getNode, nodesOfSubtheme } from '../../content/nodes'
 import { THEMES, THEME_BY_ID, tint, type ThemeId } from '../../content/taxonomy'
 import type { State } from '../../lib/store'
 import { setThemeFilter, toggleConstellation } from '../../lib/store'
-import { masteryOf } from '../../lib/derive'
+import { masteryOf, pathView } from '../../lib/derive'
 import { navigate } from '../../lib/router'
 import { BRAIN_OUTLINE } from '../../lib/brain'
 import { mapLabel } from '../../content/mapLabels'
 import { token, withAlpha } from '../../lib/tokens'
-import { inkHex, inkTint, inkVar } from '../../lib/inks'
-import { HEX_PATH, HEX_PATH_INNER, HEX_SIZE, U, buildLayout } from './layout'
+import { inkHex, inkVar } from '../../lib/inks'
+import { HEX_PATH, HEX_POINTS, HEX_SIZE, U, buildLayout, type Cell } from './layout'
 import { Honey, IconClose, IconFit, IconMinus, IconPlus } from '../../components/Icons'
 import '../../styles/map.css'
 
 const LAYOUT = buildLayout(NODES)
 const SIZE = HEX_SIZE
+const INNER_SCALE = 1 - 0.057
 const INNER_WIDTH = Math.sqrt(3) * SIZE * 0.92
 
 const OUTLINE_PATH =
@@ -58,11 +59,446 @@ function vbFor(view: View) {
   return { x: view.cx - w / 2, y: view.cy - h / 2, w, h }
 }
 
-function frameFor(rect: DOMRect, view: View) {
+function frameFor(rect: { width: number; height: number }, view: View) {
   const vb = vbFor(view)
   const scale = Math.min(rect.width / vb.w, rect.height / vb.h)
   return { scale, offX: (rect.width - vb.w * scale) / 2, offY: (rect.height - vb.h * scale) / 2 }
 }
+
+/* ─────────────────────── Static geometry (built once) ───────────────────────
+ *
+ * The honeycomb has 792 cells but only a handful of visual styles. Rendering
+ * one <g> with 2-4 <path>s per cell meant ~3250 SVG elements and a full layer
+ * rebuild on every selection/filter/progress change. Instead, cells are
+ * grouped into style buckets: one <path> per bucket whose `d` concatenates
+ * the (absolute) hexagon of every cell in it. Only the 40 node cells keep an
+ * interactive layer. Level fills are pre-clipped polygons, so no per-cell
+ * clipPath is needed at all. */
+
+function absHexPath(cell: Cell, scale: number): string {
+  const pts: string[] = []
+  for (const [x, y] of HEX_POINTS) pts.push(`${(cell.x + x * scale).toFixed(2)},${(cell.y + y * scale).toFixed(2)}`)
+  return `M${pts.join(' L')} Z`
+}
+
+const CELL_ABS_HEX = LAYOUT.cells.map((c) => absHexPath(c, 1))
+const CELL_ABS_INNER = LAYOUT.cells.map((c) => absHexPath(c, INNER_SCALE))
+const CELL_INDEX = new Map(LAYOUT.cells.map((c, i) => [c.key, i]))
+
+/** Cells that carry a node, in layout order; `slot` indexes the levels array. */
+const NODE_CELLS: Array<{ cell: Cell; idx: number; slot: number }> = []
+/** Per cell: slot into NODE_CELLS/levels, or -1 for uncharted cells. */
+const CELL_SLOT: number[] = LAYOUT.cells.map(() => -1)
+LAYOUT.cells.forEach((cell, idx) => {
+  if (!cell.nodeId) return
+  const slot = NODE_CELLS.length
+  NODE_CELLS.push({ cell, idx, slot })
+  CELL_SLOT[idx] = slot
+})
+
+/** Neighbouring cell indexes of a selected node's cell (static topology). */
+const NEIGHBOR_IDX_BY_NODE = new Map<string, number[]>()
+for (const { cell } of NODE_CELLS) {
+  const idxs: number[] = []
+  for (const key of cell.neighbors) {
+    const i = CELL_INDEX.get(key)
+    if (i !== undefined) idxs.push(i)
+  }
+  NEIGHBOR_IDX_BY_NODE.set(cell.nodeId!, idxs)
+}
+
+/** Sutherland–Hodgman clip of a polygon to a horizontal slab [minY, maxY]. */
+function clipY(poly: Array<[number, number]>, minY = -Infinity, maxY = Infinity): Array<[number, number]> {
+  const out: Array<[number, number]> = []
+  for (let i = 0; i < poly.length; i++) {
+    const cur = poly[i]
+    const prev = poly[(i + poly.length - 1) % poly.length]
+    const curIn = cur[1] >= minY && cur[1] <= maxY
+    const prevIn = prev[1] >= minY && prev[1] <= maxY
+    if (curIn !== prevIn) {
+      const t = (minY === -Infinity || (cur[1] < minY) !== (prev[1] < minY) ? minY : maxY)
+      const tt = (t - prev[1]) / (cur[1] - prev[1] || 1)
+      out.push([prev[0] + (cur[0] - prev[0]) * tt, t])
+    }
+    if (curIn) out.push(cur)
+  }
+  return out
+}
+
+function polyPath(pts: Array<[number, number]>): string {
+  if (pts.length < 3) return ''
+  return `M${pts.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' L')} Z`
+}
+
+/**
+ * Level fill, pre-clipped to the hexagon: the old code drew two <rect>s
+ * clipped by a shared clipPath per filled cell. Same geometry, no clip:
+ * `fill` below the level line, `band` the 0.4-unit strip on top of it.
+ */
+const FILL_PATHS: Record<number, { fill: string; band: string }> = {}
+for (let level = 1; level <= 5; level++) {
+  const fillH = (level / 5) * (SIZE * 2) * 0.94
+  const y0 = SIZE - fillH
+  FILL_PATHS[level] = {
+    fill: polyPath(clipY(HEX_POINTS, y0)),
+    band: polyPath(clipY(HEX_POINTS, y0 - 0.4, y0)),
+  }
+}
+
+interface LabelData {
+  cell: Cell
+  theme: ThemeId
+  lines: string[]
+  baseSize: number
+  tx: number
+  ty: number
+  outer: boolean
+}
+
+const LABEL_DATA: LabelData[] = NODE_CELLS.map(({ cell }) => {
+  const node = NODE_BY_ID.get(cell.nodeId!)!
+  const parts = wrapTitle(mapLabel(node))
+  const maxLen = Math.max(...parts.map((p) => p.length))
+  const baseSize = Math.min(SIZE * 0.34, (INNER_WIDTH * 0.94) / (maxLen * 0.64))
+  const dist = Math.hypot(cell.x, cell.y) || 1
+  const inset = cell.outer ? Math.min(SIZE * 0.48, dist) : 0
+  return {
+    cell,
+    theme: cell.theme,
+    lines: parts,
+    baseSize,
+    tx: cell.x - (cell.x / dist) * inset,
+    ty: cell.y - (cell.y / dist) * inset,
+    outer: cell.edge,
+  }
+})
+
+/** `tint` reparses the hex on every call; the map only uses a fixed set of alphas. */
+const tintCache = new Map<string, string>()
+function tintCached(hex: string, alpha: number): string {
+  const key = `${hex}|${alpha}`
+  const hit = tintCache.get(key)
+  if (hit) return hit
+  const value = tint(hex, alpha)
+  tintCache.set(key, value)
+  return value
+}
+
+/* ─────────────────────────── Grouped cell layers ─────────────────────────── */
+
+interface Bucket {
+  key: string
+  theme: ThemeId
+  d: string
+  fill: string
+  stroke: string
+  strokeWidth: number
+}
+
+const FILL_KINDS = ['empty', 'L0', 'L1', 'L2', 'L3', 'L4', 'L5']
+const STROKE_KINDS = ['edge', 'node', 'empty']
+const OVERLAY_KINDS = ['empty', 'inner']
+
+function buildBuckets(levels: number[], selectedId: string | null, palette: string) {
+  void palette
+  const byTheme = new Map<ThemeId, string>()
+  const hexOf = (id: ThemeId) => {
+    let hex = byTheme.get(id)
+    if (!hex) {
+      hex = inkHex(id)
+      byTheme.set(id, hex)
+    }
+    return hex
+  }
+  const lineSoft = token('--line-soft')
+  const selectedCell = selectedId ? LAYOUT.nodeCell.get(selectedId) : undefined
+  const selectedIdx = selectedCell ? CELL_INDEX.get(selectedCell.key) : -1
+
+  const fills = new Map<string, string[]>()
+  const strokes = new Map<string, string[]>()
+  const overlays = new Map<string, string[]>()
+  const add = (map: Map<string, string[]>, key: string, d: string) => {
+    const list = map.get(key)
+    if (list) list.push(d)
+    else map.set(key, [d])
+  }
+
+  for (let i = 0; i < LAYOUT.cells.length; i++) {
+    const cell = LAYOUT.cells[i]
+    const slot = CELL_SLOT[i]
+    const theme = cell.theme
+    add(fills, `${theme}|${slot >= 0 ? `L${levels[slot]}` : 'empty'}`, CELL_ABS_HEX[i])
+    add(strokes, `${theme}|${cell.edge ? 'edge' : slot >= 0 ? 'node' : 'empty'}`, CELL_ABS_HEX[i])
+    if (slot >= 0) {
+      if (i !== selectedIdx) add(overlays, `${theme}|inner`, CELL_ABS_INNER[i])
+    } else {
+      add(overlays, `${theme}|empty`, CELL_ABS_HEX[i])
+    }
+  }
+
+  const finish = (map: Map<string, string[]>, kinds: string[], style: (theme: ThemeId, kind: string) => Omit<Bucket, 'key' | 'theme' | 'd'>): Bucket[] => {
+    const out: Bucket[] = []
+    for (const theme of THEMES) {
+      for (const kind of kinds) {
+        const key = `${theme.id}|${kind}`
+        const list = map.get(key)
+        if (!list?.length) continue
+        out.push({ key, theme: theme.id, d: list.join(''), ...style(theme.id, kind) })
+      }
+    }
+    return out
+  }
+
+  return {
+    fills: finish(fills, FILL_KINDS, (theme, kind) => ({
+      fill: tintCached(hexOf(theme), kind === 'empty' ? 0.045 : 0.2 + Number(kind.slice(1)) * 0.02),
+      stroke: 'none',
+      strokeWidth: 0,
+    })),
+    strokes: finish(strokes, STROKE_KINDS, (theme, kind) => ({
+      fill: 'none',
+      stroke: kind === 'edge' ? tintCached(hexOf(theme), 0.6) : kind === 'node' ? tintCached(hexOf(theme), 0.45) : lineSoft,
+      strokeWidth: kind === 'edge' ? 1.1 : kind === 'node' ? 1 : 0.4,
+    })),
+    overlays: finish(overlays, OVERLAY_KINDS, (theme, kind) =>
+      kind === 'inner'
+        ? { fill: 'none', stroke: tintCached(hexOf(theme), 0.4), strokeWidth: 0.6 }
+        : { fill: 'none', stroke: tintCached(hexOf(theme), 0.22), strokeWidth: 0.4 },
+    ),
+  }
+}
+
+interface CellsLayerProps {
+  levels: number[]
+  selectedId: string | null
+  filter: ThemeId | null
+  palette: string
+  onSelectNode: (id: string) => void
+}
+
+const CellsLayer = memo(function CellsLayer({ levels, selectedId, filter, palette, onSelectNode }: CellsLayerProps) {
+  const { fills, strokes, overlays } = useMemo(
+    () => buildBuckets(levels, selectedId, palette),
+    [levels, selectedId, palette],
+  )
+  const dimOpacity = (theme: ThemeId) => (filter && theme !== filter ? 0.24 : 1)
+
+  const selectedCell = selectedId ? LAYOUT.nodeCell.get(selectedId) : undefined
+  const selectedIdx = selectedCell ? CELL_INDEX.get(selectedCell.key) : -1
+  const neighborIdxs = selectedId ? NEIGHBOR_IDX_BY_NODE.get(selectedId) ?? [] : []
+
+  const bucketPath = (b: Bucket) => (
+    <path
+      key={b.key}
+      d={b.d}
+      fill={b.fill}
+      stroke={b.stroke}
+      strokeWidth={b.strokeWidth}
+      vectorEffect="non-scaling-stroke"
+      className="cellpath"
+      style={{ opacity: dimOpacity(b.theme) }}
+    />
+  )
+
+  return (
+    <>
+      <g clipPath="url(#brainclip)">
+        {fills.map(bucketPath)}
+        {strokes.map(bucketPath)}
+        {NODE_CELLS.map(({ cell, idx, slot }) => {
+          const level = levels[slot]
+          if (!level) return null
+          const hex = inkHex(cell.theme)
+          const dim = Boolean(filter) && cell.theme !== filter
+          return (
+            <g key={cell.key} transform={`translate(${cell.x} ${cell.y})`} className={`cellfill${dim ? ' is-dim' : ''}`}>
+              <path d={FILL_PATHS[level].fill} fill={tintCached(hex, 0.36)} />
+              <path d={FILL_PATHS[level].band} fill={tintCached(hex, 0.9)} />
+            </g>
+          )
+        })}
+        {overlays.map(bucketPath)}
+        {selectedCell && selectedIdx !== undefined && selectedIdx >= 0 && (
+          <>
+            <path
+              d={CELL_ABS_HEX[selectedIdx]}
+              fill="none"
+              stroke={token('--accent')}
+              strokeWidth={2}
+              vectorEffect="non-scaling-stroke"
+              className="cellpath"
+              style={{ opacity: dimOpacity(selectedCell.theme) }}
+            />
+            <path
+              d={CELL_ABS_INNER[selectedIdx]}
+              fill="none"
+              stroke={token('--accent')}
+              strokeWidth={1.3}
+              vectorEffect="non-scaling-stroke"
+              className="cellpath"
+              style={{ opacity: dimOpacity(selectedCell.theme) }}
+            />
+          </>
+        )}
+        {neighborIdxs.map((i) => {
+          const cell = LAYOUT.cells[i]
+          return (
+            <path
+              key={`n-${cell.key}`}
+              d={CELL_ABS_INNER[i]}
+              fill="none"
+              stroke={token('--ink')}
+              strokeWidth={0.9}
+              strokeDasharray="3 2.4"
+              vectorEffect="non-scaling-stroke"
+              className="cellpath"
+              style={{ opacity: dimOpacity(cell.theme) }}
+            />
+          )
+        })}
+      </g>
+      {NODE_CELLS.map(({ cell }) => {
+        const node = NODE_BY_ID.get(cell.nodeId!)!
+        const theme = THEME_BY_ID[cell.theme]
+        return (
+          <g
+            key={cell.key}
+            transform={`translate(${cell.x} ${cell.y})`}
+            className="cell cell--node"
+            style={{ '--theme': inkHex(cell.theme) } as React.CSSProperties}
+            onClick={(event) => {
+              event.stopPropagation()
+              onSelectNode(node.id)
+            }}
+            onDoubleClick={() => navigate({ name: 'node', id: node.id })}
+            tabIndex={0}
+            role="button"
+            aria-label={`${node.title}, ${theme?.name}`}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                onSelectNode(node.id)
+              }
+            }}
+          >
+            <title>{`${node.title} — ${theme?.name}`}</title>
+            <path
+              d={HEX_PATH}
+              fill="transparent"
+              stroke="transparent"
+              strokeWidth={1}
+              vectorEffect="non-scaling-stroke"
+              pointerEvents="all"
+            />
+          </g>
+        )
+      })}
+    </>
+  )
+})
+
+interface LabelsLayerProps {
+  visible: boolean
+  scaleQ: number
+  filter: ThemeId | null
+  levels: number[]
+  palette: string
+}
+
+const LabelsLayer = memo(function LabelsLayer({ visible, scaleQ, filter, levels, palette }: LabelsLayerProps) {
+  void palette
+  if (!visible) return null
+  const paperStroke = withAlpha('--paper-light-rgb', 0.92)
+  const paperLight = token('--paper-light')
+  return (
+    <g>
+      {LABEL_DATA.map((data, slot) => {
+        if (filter && data.theme !== filter) return null
+        const level = levels[slot] ?? 0
+        const fontSize = Math.max(data.baseSize, Math.min(14 / scaleQ, SIZE * 0.9))
+        const solid = level >= 3
+        const hex = inkHex(data.theme)
+        return (
+          <g
+            key={data.cell.key}
+            transform={`translate(${data.tx} ${data.ty})`}
+            className={data.outer ? 'celllabel is-outer' : 'celllabel'}
+            pointerEvents="none"
+          >
+            <text
+              textAnchor="middle"
+              dominantBaseline="middle"
+              fill={solid ? paperLight : hex}
+              paintOrder="stroke"
+              stroke={solid ? tintCached(hex, 0.95) : paperStroke}
+              strokeWidth={2.4 / scaleQ}
+              strokeLinejoin="round"
+              style={{ fontFamily: 'var(--font)', fontWeight: 600, fontSize }}
+            >
+              {data.lines.map((line, i) => (
+                <tspan key={i} x={0} y={(i - (data.lines.length - 1) / 2) * (fontSize * 1.16)}>
+                  {line}
+                </tspan>
+              ))}
+            </text>
+          </g>
+        )
+      })}
+    </g>
+  )
+})
+
+const ThemeLabelsLayer = memo(function ThemeLabelsLayer({
+  visible,
+  scaleQ,
+  palette,
+}: {
+  visible: boolean
+  scaleQ: number
+  palette: string
+}) {
+  void palette
+  if (!visible) return null
+  const paperStroke = withAlpha('--paper-light-rgb', 0.92)
+  return (
+    <g className="themelabels">
+      {THEMES.map((theme) => (
+        <g
+          key={theme.id}
+          className="themelabel"
+          transform={`translate(${theme.anchor[0] * U} ${theme.anchor[1] * U})`}
+          role="button"
+          tabIndex={0}
+          aria-label={`View the ${theme.name} lobe`}
+          onClick={(event) => {
+            event.stopPropagation()
+            setThemeFilter(theme.id)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              setThemeFilter(theme.id)
+            }
+          }}
+        >
+          <text
+            textAnchor="middle"
+            dominantBaseline="middle"
+            fill={inkHex(theme.id)}
+            opacity={1}
+            paintOrder="stroke"
+            stroke={paperStroke}
+            strokeWidth={3.4 / scaleQ}
+            strokeLinejoin="round"
+            style={{ fontFamily: 'var(--font)', fontWeight: 600, fontSize: 14 / scaleQ }}
+          >
+            {theme.name}
+          </text>
+        </g>
+      ))}
+    </g>
+  )
+})
 
 interface BrainMapProps {
   state: State
@@ -75,21 +511,72 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
   const wrapRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   const [box, setBox] = useState({ w: 1200, h: 700 })
+  const boxRef = useRef(box)
   const [view, setView] = useState<View>(HOME_VIEW)
-  const viewRef = useRef(view)
-  viewRef.current = view
+  const viewRef = useRef<View>(view)
+  const syncedRef = useRef<View>(view)
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const drag = useRef<{ moved: number; scale: number; captured: boolean } | null>(null)
   const pinch = useRef<{ dist: number; cx: number; cy: number } | null>(null)
   const suppressClick = useRef(0)
-  const zoomRef = useRef<(factor: number, clientX: number, clientY: number) => void>(() => {})
   const animRef = useRef<number | null>(null)
+  const syncRef = useRef<number | null>(null)
+  const rectRef = useRef<{ left: number; top: number; width: number; height: number; at: number } | null>(null)
+  /** Active CSS-transform pan (translation only; baked into the viewBox on release). */
+  const panCss = useRef<{ cx: number; cy: number; scale: number; x: number; y: number; lastX: number; lastY: number } | null>(null)
+
+  // The view lives in viewRef during a gesture and is painted straight to the
+  // DOM (one attribute write); React state is reconciled at most once per
+  // frame, and only so the label layers can follow the zoom scale.
+  const applyViewDom = useCallback((v: View) => {
+    viewRef.current = v
+    const svg = svgRef.current
+    if (!svg) return
+    const vb = vbFor(v)
+    svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`)
+  }, [])
+
+  const syncNow = useCallback(() => {
+    if (syncedRef.current === viewRef.current) return
+    syncedRef.current = viewRef.current
+    setView(viewRef.current)
+  }, [])
+
+  const requestSync = useCallback(() => {
+    if (syncRef.current !== null) return
+    syncRef.current = requestAnimationFrame(() => {
+      syncRef.current = null
+      syncNow()
+    })
+  }, [syncNow])
+
+  const cancelAnim = useCallback(() => {
+    if (animRef.current !== null) cancelAnimationFrame(animRef.current)
+    animRef.current = null
+  }, [])
+
+  /** Cached svg rect: reading it on every pointermove forces a sync layout. */
+  const freshRect = useCallback((force = false) => {
+    const svg = svgRef.current
+    if (!svg) return null
+    const now = performance.now()
+    const cached = rectRef.current
+    const b = boxRef.current
+    if (!force && cached && now - cached.at < 250 && cached.width === b.w && cached.height === b.h) return cached
+    const dom = svg.getBoundingClientRect()
+    const rect = { left: dom.left, top: dom.top, width: dom.width, height: dom.height, at: now }
+    rectRef.current = rect
+    return rect
+  }, [])
 
   useEffect(() => {
     const el = wrapRef.current
     if (!el) return
     const observer = new ResizeObserver(([entry]) => {
-      setBox({ w: entry.contentRect.width, h: entry.contentRect.height })
+      const size = { w: entry.contentRect.width, h: entry.contentRect.height }
+      boxRef.current = size
+      rectRef.current = null
+      setBox(size)
     })
     observer.observe(el)
     return () => observer.disconnect()
@@ -106,36 +593,45 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
     }
   }, [])
 
-  const zoomAt = useCallback(
-    (factor: number, clientX: number, clientY: number) => {
-      const svg = svgRef.current
-      if (!svg) return
-      const rect = svg.getBoundingClientRect()
-      setView((prev) => {
-        const { scale, offX, offY } = frameFor(rect, prev)
-        const vb = vbFor(prev)
-        const px = vb.x + (clientX - rect.left - offX) / scale
-        const py = vb.y + (clientY - rect.top - offY) / scale
-        const k = clamp(prev.k * factor, 0.8, 7)
-        const ratio = prev.k / k
-        return clampView({ k, cx: px + (prev.cx - px) * ratio, cy: py + (prev.cy - py) * ratio })
-      })
-    },
-    [clampView],
-  )
-  zoomRef.current = zoomAt
+  /** Bake an in-flight CSS pan into the viewBox and clear the transform. */
+  const commitCssPan = useCallback(() => {
+    const pan = panCss.current
+    if (!pan) return
+    panCss.current = null
+    const svg = svgRef.current
+    if (svg) svg.style.transform = ''
+    const v = viewRef.current
+    applyViewDom(
+      clampView({ k: v.k, cx: pan.cx - (pan.lastX - pan.x) / pan.scale, cy: pan.cy - (pan.lastY - pan.y) / pan.scale }),
+    )
+  }, [applyViewDom, clampView])
 
-  const cancelAnim = useCallback(() => {
-    if (animRef.current !== null) cancelAnimationFrame(animRef.current)
-    animRef.current = null
-  }, [])
+  const zoomAt = useCallback(
+    (factor: number, clientX: number, clientY: number, forceRect = false) => {
+      commitCssPan()
+      const rect = freshRect(forceRect)
+      if (!rect) return
+      const prev = viewRef.current
+      const { scale, offX, offY } = frameFor(rect, prev)
+      const vb = vbFor(prev)
+      const px = vb.x + (clientX - rect.left - offX) / scale
+      const py = vb.y + (clientY - rect.top - offY) / scale
+      const k = clamp(prev.k * factor, 0.8, 7)
+      const ratio = prev.k / k
+      applyViewDom(clampView({ k, cx: px + (prev.cx - px) * ratio, cy: py + (prev.cy - py) * ratio }))
+      requestSync()
+    },
+    [clampView, freshRect, applyViewDom, requestSync, commitCssPan],
+  )
 
   const animateTo = useCallback(
     (target: View) => {
+      commitCssPan()
       cancelAnim()
       const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       if (reduce) {
-        setView(clampView(target))
+        applyViewDom(clampView(target))
+        syncNow()
         return
       }
       const from = viewRef.current
@@ -144,22 +640,32 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
       const step = (now: number) => {
         const t = Math.min(1, (now - t0) / dur)
         const e = 1 - Math.pow(1 - t, 3)
-        setView(
+        applyViewDom(
           clampView({
             cx: from.cx + (target.cx - from.cx) * e,
             cy: from.cy + (target.cy - from.cy) * e,
             k: from.k + (target.k - from.k) * e,
           }),
         )
+        requestSync()
         if (t < 1) animRef.current = requestAnimationFrame(step)
-        else animRef.current = null
+        else {
+          animRef.current = null
+          syncNow()
+        }
       }
       animRef.current = requestAnimationFrame(step)
     },
-    [cancelAnim, clampView],
+    [cancelAnim, clampView, applyViewDom, requestSync, syncNow, commitCssPan],
   )
 
-  useEffect(() => () => cancelAnim(), [cancelAnim])
+  useEffect(
+    () => () => {
+      cancelAnim()
+      if (syncRef.current !== null) cancelAnimationFrame(syncRef.current)
+    },
+    [cancelAnim],
+  )
 
   // When filtering a lobe, the map travels to it. "Show all" returns to the framing.
   useEffect(() => {
@@ -191,31 +697,32 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
     const onWheel = (event: WheelEvent) => {
       event.preventDefault()
       cancelAnim()
-      zoomRef.current(event.deltaY < 0 ? 1.12 : 1 / 1.12, event.clientX, event.clientY)
+      zoomAt(event.deltaY < 0 ? 1.12 : 1 / 1.12, event.clientX, event.clientY)
     }
     svg.addEventListener('wheel', onWheel, { passive: false })
     return () => svg.removeEventListener('wheel', onWheel)
-  }, [cancelAnim])
+  }, [cancelAnim, zoomAt])
 
   const centerZoom = (factor: number) => {
-    const svg = svgRef.current
-    if (!svg) return
-    const rect = svg.getBoundingClientRect()
+    const rect = freshRect(true)
+    if (!rect) return
     zoomAt(factor, rect.left + rect.width / 2, rect.top + rect.height / 2)
   }
+
+  const frameScale = () => frameFor({ width: boxRef.current.w, height: boxRef.current.h }, viewRef.current).scale
 
   const onPointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
     cancelAnim()
-    const svg = svgRef.current
-    if (!svg) return
+    freshRect(true)
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
-    const rect = svg.getBoundingClientRect()
-    const { scale } = frameFor(rect, viewRef.current)
     if (pointers.current.size === 1) {
-      drag.current = { moved: 0, scale, captured: false }
+      drag.current = { moved: 0, scale: frameScale(), captured: false }
       pinch.current = null
+      const v = viewRef.current
+      panCss.current = { cx: v.cx, cy: v.cy, scale: drag.current.scale, x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY }
     } else if (pointers.current.size === 2) {
+      commitCssPan()
       const [a, b] = [...pointers.current.values()]
       pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }
       drag.current = null
@@ -237,23 +744,29 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
         svg.setPointerCapture(event.pointerId)
         drag.current.captured = true
       }
-      setView((prev) =>
-        clampView({ ...prev, cx: prev.cx - dx / drag.current!.scale, cy: prev.cy - dy / drag.current!.scale }),
-      )
+      // Pan by CSS transform: the compositor moves the already-rasterised
+      // svg, so a drag costs no layout and no repaint per frame. The view
+      // is baked back into the viewBox when the pointer is released.
+      const pan = panCss.current
+      if (pan) {
+        pan.lastX = event.clientX
+        pan.lastY = event.clientY
+        svg.style.transform = `translate(${pan.lastX - pan.x}px, ${pan.lastY - pan.y}px)`
+      }
     } else if (pointers.current.size === 2 && pinch.current) {
       const [a, b] = [...pointers.current.values()]
       const dist = Math.hypot(a.x - b.x, a.y - b.y)
       const cx = (a.x + b.x) / 2
       const cy = (a.y + b.y) / 2
-      const rect = svg.getBoundingClientRect()
-      const { scale } = frameFor(rect, viewRef.current)
+      const scale = frameScale()
       const dx = (cx - pinch.current.cx) / scale
       const dy = (cy - pinch.current.cy) / scale
       if (Math.abs(dx) + Math.abs(dy) > 0.01) {
-        setView((prev) => clampView({ ...prev, cx: prev.cx - dx, cy: prev.cy - dy }))
+        const v = viewRef.current
+        applyViewDom(clampView({ ...v, cx: v.cx - dx, cy: v.cy - dy }))
       }
       const ratio = dist / Math.max(1, pinch.current.dist)
-      if (Math.abs(ratio - 1) > 0.003) zoomRef.current(ratio, cx, cy)
+      if (Math.abs(ratio - 1) > 0.003) zoomAt(ratio, cx, cy)
       pinch.current = { dist, cx, cy }
     }
   }
@@ -264,6 +777,8 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
     if (pointers.current.size === 0) {
       if (drag.current && drag.current.moved > 8) suppressClick.current = Date.now() + 240
       drag.current = null
+      commitCssPan()
+      syncNow()
     }
   }
 
@@ -275,134 +790,25 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
     [onSelect],
   )
 
-  const cellNodes = useMemo(
-    () => (
-      <g clipPath="url(#brainclip)">
-        {LAYOUT.cells.map((cell) => {
-          const node = cell.nodeId ? NODE_BY_ID.get(cell.nodeId) : undefined
-          const theme = THEME_BY_ID[cell.theme]
-          const color = theme ? inkHex(theme.id) : token('--ink-4')
-          const level = node ? masteryOf(state, node) : 0
-          const isSelected = Boolean(node && node.id === selectedId)
-          const isNeighbor =
-            Boolean(selectedId) &&
-            !isSelected &&
-            cell.neighbors.some((k) => LAYOUT.byKey.get(k)?.nodeId === selectedId)
-          const dim = Boolean(filter) && cell.theme !== filter
-          const fillH = (level / 5) * (SIZE * 2) * 0.94
-          return (
-            <g
-              key={cell.key}
-              transform={`translate(${cell.x} ${cell.y})`}
-              className={[
-                'cell',
-                node ? 'cell--node' : 'cell--empty',
-                isSelected ? 'is-selected' : '',
-                isNeighbor ? 'is-neighbor' : '',
-                dim ? 'is-dim' : '',
-                cell.edge ? 'is-edge' : '',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              style={{ '--theme': color } as React.CSSProperties}
-              onClick={
-                node
-                  ? (event) => {
-                      event.stopPropagation()
-                      selectCell(node.id)
-                    }
-                  : (event) => event.stopPropagation()
-              }
-              onDoubleClick={node ? () => navigate({ name: 'node', id: node.id }) : undefined}
-              tabIndex={node ? 0 : undefined}
-              role={node ? 'button' : undefined}
-              aria-label={node ? `${node.title}, ${theme?.name}` : undefined}
-              onKeyDown={
-                node
-                  ? (event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault()
-                        onSelect(node.id)
-                      }
-                    }
-                  : undefined
-              }
-            >
-              <title>{node ? `${node.title} — ${theme?.name}` : `${theme?.name} — uncharted`}</title>
-              <path
-                d={HEX_PATH}
-                fill={node ? tint(color, 0.2 + level * 0.02) : tint(color, 0.045)}
-                stroke={
-                  cell.edge
-                    ? tint(color, 0.6)
-                    : node
-                      ? tint(color, 0.45)
-                      : token('--line-soft')
-                }
-                strokeWidth={cell.edge ? 1.1 : node ? 1 : 0.4}
-                vectorEffect="non-scaling-stroke"
-              />
-              {node && level > 0 && (
-                <g clipPath="url(#hexclip)">
-                  <rect x={-SIZE} y={SIZE - fillH} width={SIZE * 2} height={fillH} fill={tint(color, 0.36)} />
-                  <rect x={-SIZE} y={SIZE - fillH - 0.4} width={SIZE * 2} height={0.4} fill={tint(color, 0.9)} />
-                </g>
-              )}
-              {!node && (
-                <path
-                  d={HEX_PATH}
-                  fill="none"
-                  stroke={tint(color, 0.22)}
-                  strokeWidth={0.4}
-                  vectorEffect="non-scaling-stroke"
-                />
-              )}
-              {node && (
-                <path
-                  d={HEX_PATH_INNER}
-                  fill="none"
-                  stroke={isSelected ? token('--accent') : tint(color, 0.4)}
-                  strokeWidth={isSelected ? 1.3 : 0.6}
-                  vectorEffect="non-scaling-stroke"
-                />
-              )}
-              {isSelected && (
-                <path
-                  d={HEX_PATH}
-                  fill="none"
-                  stroke={token('--accent')}
-                  strokeWidth={2}
-                  vectorEffect="non-scaling-stroke"
-                />
-              )}
-              {isNeighbor && (
-                <path
-                  d={HEX_PATH_INNER}
-                  fill="none"
-                  stroke={token('--ink')}
-                  strokeWidth={0.9}
-                  strokeDasharray="3 2.4"
-                  vectorEffect="non-scaling-stroke"
-                />
-              )}
-            </g>
-          )
-        })}
-      </g>
-    ),
-    [state, selectedId, filter, selectCell],
+  const levels = useMemo(
+    () => NODE_CELLS.map(({ cell }) => masteryOf(state, NODE_BY_ID.get(cell.nodeId!)!)),
+    [state],
   )
+  const palette = state.settings.palette
 
   const vb = vbFor(view)
-  const displayScale = Math.min(box.w / vb.w, box.h / vb.h)
+  const displayScale = Math.max(0.01, Math.min(box.w / vb.w, box.h / vb.h))
+  // Labels keep a near-constant screen size; quantise the scale (~2% steps)
+  // so a pure pan never re-renders them and a zoom only re-renders on steps.
+  const scaleQ = Math.exp(Math.round(Math.log(displayScale) * 50) / 50)
   const showLabels = view.k >= 1.55
-  const showThemeLabels = !showLabels
 
   return (
     <div ref={wrapRef} className={`brainmap${filter ? ' has-filter' : ''}`}>
       <svg
         ref={svgRef}
         className="brainmap__svg"
+        style={{ transformOrigin: '0 0' }}
         viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
         preserveAspectRatio="xMidYMid meet"
         onPointerDown={onPointerDown}
@@ -410,12 +816,9 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
         onPointerUp={endPointer}
         onPointerCancel={endPointer}
         onClick={() => onSelect(null)}
-        onDoubleClick={(event) => zoomAt(1.6, event.clientX, event.clientY)}
+        onDoubleClick={(event) => zoomAt(1.6, event.clientX, event.clientY, true)}
       >
         <defs>
-          <clipPath id="hexclip">
-            <path d={HEX_PATH} />
-          </clipPath>
           <clipPath id="brainclip">
             <path d={OUTLINE_PATH} />
           </clipPath>
@@ -423,7 +826,7 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
 
         <path d={OUTLINE_PATH} fill={token('--wash')} transform="translate(0 3.4)" />
 
-        {cellNodes}
+        <CellsLayer levels={levels} selectedId={selectedId} filter={filter} palette={palette} onSelectNode={selectCell} />
 
         <path
           d={OUTLINE_PATH}
@@ -433,101 +836,11 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
           vectorEffect="non-scaling-stroke"
         />
 
-        {showThemeLabels && (
-          <g className="themelabels">
-            {THEMES.map((theme) => (
-              <g
-                key={theme.id}
-                className="themelabel"
-                transform={`translate(${theme.anchor[0] * U} ${theme.anchor[1] * U})`}
-                role="button"
-                tabIndex={0}
-                aria-label={`View the ${theme.name} lobe`}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  setThemeFilter(theme.id)
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault()
-                    setThemeFilter(theme.id)
-                  }
-                }}
-              >
-                <text
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                  fill={inkHex(theme.id)}
-                  opacity={1}
-                  paintOrder="stroke"
-                  stroke={withAlpha('--paper-light-rgb', 0.92)}
-                  strokeWidth={3.4 / displayScale}
-                  strokeLinejoin="round"
-                  style={{
-                    fontFamily: 'var(--font)',
-                    fontWeight: 600,
-                    fontSize: 14 / displayScale,
-                  }}
-                >
-                  {theme.name}
-                </text>
-              </g>
-            ))}
-          </g>
-        )}
+        <ThemeLabelsLayer visible={!showLabels} scaleQ={scaleQ} palette={palette} />
 
         {/* Labels live outside the clip: if a cell on the border gets cut,
             the name stays whole. They shift just slightly towards the centre. */}
-        {showLabels &&
-          LAYOUT.cells.map((cell) => {
-            const node = cell.nodeId ? NODE_BY_ID.get(cell.nodeId) : undefined
-            if (!node) return null
-            if (filter && cell.theme !== filter) return null
-            const level = masteryOf(state, node)
-            const parts = wrapTitle(mapLabel(node))
-            const maxLen = Math.max(...parts.map((p) => p.length))
-            // A hair more room per character than the old 500 weight: semibold is wider.
-            const baseSize = Math.min(SIZE * 0.34, (INNER_WIDTH * 0.94) / (maxLen * 0.64))
-            const fontSize = Math.max(baseSize, Math.min(14 / displayScale, SIZE * 0.9))
-            const solid = level >= 3
-            const dist = Math.hypot(cell.x, cell.y) || 1
-            const inset = cell.outer ? Math.min(SIZE * 0.48, dist) : 0
-            const tx = cell.x - (cell.x / dist) * inset
-            const ty = cell.y - (cell.y / dist) * inset
-            return (
-              <g
-                key={`label-${cell.key}`}
-                transform={`translate(${tx} ${ty})`}
-                className={cell.edge ? 'celllabel is-outer' : 'celllabel'}
-                pointerEvents="none"
-              >
-                <text
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                  fill={solid ? token('--paper-light') : inkHex(cell.theme)}
-                  paintOrder="stroke"
-                  stroke={
-                    solid
-                      ? inkTint(cell.theme, 0.95)
-                      : withAlpha('--paper-light-rgb', 0.92)
-                  }
-                  strokeWidth={2.4 / displayScale}
-                  strokeLinejoin="round"
-                  style={{
-                    fontFamily: 'var(--font)',
-                    fontWeight: 600,
-                    fontSize,
-                  }}
-                >
-                  {parts.map((line, i) => (
-                    <tspan key={i} x={0} y={(i - (parts.length - 1) / 2) * (fontSize * 1.16)}>
-                      {line}
-                    </tspan>
-                  ))}
-                </text>
-              </g>
-            )
-          })}
+        <LabelsLayer visible={showLabels} scaleQ={scaleQ} filter={filter} levels={levels} palette={palette} />
       </svg>
 
       <div className="brainmap__controls">
@@ -541,7 +854,8 @@ export function BrainMap({ state, selectedId, onSelect, filter }: BrainMapProps)
           className="mapbtn"
           onClick={() => {
             cancelAnim()
-            setView(HOME_VIEW)
+            applyViewDom(clampView({ ...HOME_VIEW }))
+            syncNow()
           }}
           aria-label="Fit to view"
           title="Fit to view"
@@ -558,11 +872,17 @@ export function NodeSheet({ nodeId, state, onClose }: { nodeId: string; state: S
   if (!node) return null
   const theme = THEME_BY_ID[node.theme]
   const level = masteryOf(state, node)
+  const view = pathView(state, node)
   const inConstellation = state.constellation.includes(node.id)
   const links = node.links
     .map((link) => ({ why: link.why, node: NODE_BY_ID.get(link.node) }))
     .filter((l) => l.node)
-  const backlinks = NODES.filter((n) => n.links.some((l) => l.node === node.id)).slice(0, 3)
+  // A mutual pair would be listed twice (once as a link, once as a backlink) and
+  // counted twice in the badge: 26 of the 40 nodes have one.
+  const linked = new Set(node.links.map((l) => l.node))
+  const backlinks = NODES.filter(
+    (n) => n.id !== node.id && !linked.has(n.id) && n.links.some((l) => l.node === node.id),
+  ).slice(0, 3)
 
   return (
     <aside className="sheet" style={{ '--theme': inkVar(theme.id) } as React.CSSProperties}>
@@ -604,8 +924,22 @@ export function NodeSheet({ nodeId, state, onClose }: { nodeId: string; state: S
       </div>
 
       <div className="sheet__actions">
-        <button className="btn btn--primary" onClick={() => navigate({ name: 'node', id: node.id })}>
-          Enter the node
+        <button
+          className="btn btn--primary"
+          onClick={() =>
+            navigate({
+              name: 'node',
+              id: node.id,
+              // A finished node starts over from the opening, not from its ending.
+              step: view.steps[view.complete ? 0 : view.pendingIndex].id,
+            })
+          }
+        >
+          {view.doneCount > 0 && !view.complete
+            ? `Continue · ${view.doneCount}/${view.total}`
+            : view.complete
+              ? 'Walk it again'
+              : 'Enter the node'}
         </button>
         <button
           className={`btn btn--ghost${inConstellation ? ' is-on' : ''}`}

@@ -13,32 +13,33 @@
  * Some colours exist only as channels (`--ink-rgb`, `--paper-light-rgb`):
  * there is no `--ink` or `--paper-light` in the CSS. Those are composed
  * here from their channels, so a token is always painted with the active
- * palette instead of the literal fallback (which is always light paper).
+ * palette instead of the literal fallback (which is always the default palette).
  *
  * Note: when the palette changes you must call `clearTokenCache()`.
  */
 
 const FALLBACK: Record<string, string> = {
-  '--paper': '#f4f1ea',
-  '--paper-light': '#faf8f3',
-  '--paper-light-rgb': '250 248 243',
-  '--ink': '#20211d',
-  '--ink-rgb': '32 33 29',
-  '--ink-4': '#7e8076',
-  '--accent': '#3d5c66',
-  '--accent-rgb': '61 92 102',
-  '--line': 'rgba(32, 33, 29, 0.13)',
-  '--line-strong': 'rgba(32, 33, 29, 0.24)',
-  '--wash': 'rgba(32, 33, 29, 0.04)',
-  '--fill': 'rgba(32, 33, 29, 0.07)',
-  '--theme-ink-philosophy': '#7a6533',
-  '--theme-ink-history': '#855342',
-  '--theme-ink-science': '#3c6178',
-  '--theme-ink-technology': '#3d6b5a',
-  '--theme-ink-psychology': '#7e5464',
-  '--theme-ink-astronomy': '#4c5179',
-  '--theme-ink-art': '#6a4f78',
-  '--theme-ink-mathematics': '#59663f',
+  /* Slate, the default palette. */
+  '--paper': '#eaeef1',
+  '--paper-light': '#f3f6f8',
+  '--paper-light-rgb': '243 246 248',
+  '--ink': '#1c2126',
+  '--ink-rgb': '28 33 38',
+  '--ink-4': '#616970',
+  '--accent': '#3c576a',
+  '--accent-rgb': '60 87 106',
+  '--line': 'rgba(28, 33, 38, 0.13)',
+  '--line-strong': 'rgba(28, 33, 38, 0.24)',
+  '--wash': 'rgba(28, 33, 38, 0.04)',
+  '--fill': 'rgba(28, 33, 38, 0.07)',
+  '--theme-ink-philosophy': '#77663a',
+  '--theme-ink-history': '#7d5748',
+  '--theme-ink-science': '#3a627c',
+  '--theme-ink-technology': '#3f6a63',
+  '--theme-ink-psychology': '#7a5867',
+  '--theme-ink-astronomy': '#4b527e',
+  '--theme-ink-art': '#67547b',
+  '--theme-ink-mathematics': '#566445',
 }
 
 const cache = new Map<string, string>()

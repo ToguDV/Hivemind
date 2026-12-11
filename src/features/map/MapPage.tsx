@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
-import { TOTAL_NODES, getNode } from '../../content/nodes'
+import { useEffect, useState } from 'react'
+import { TOTAL_NODES } from '../../content/nodes'
 import { THEMES } from '../../content/taxonomy'
 import { setThemeFilter, useBrain } from '../../lib/store'
-import { masteryOf, statsOf } from '../../lib/derive'
+import { statsOf, resumeLink } from '../../lib/derive'
 import { navigate } from '../../lib/router'
 import { inkVar } from '../../lib/inks'
 import { BrainMap, NodeSheet, ThemeChips, ThemeRail } from './BrainMap'
@@ -26,21 +26,8 @@ export function MapPage() {
   // When the area changes, the previous sheet no longer makes sense.
   useEffect(() => setSelected(null), [filter])
 
-  /** The most advanced node that is not closed yet: go deeper, not open another. */
-  const resume = useMemo(() => {
-    let best: { id: string; score: number; at: string } | null = null
-    for (const [id, p] of Object.entries(state.nodes)) {
-      const node = getNode(id)
-      if (!node || !p.openedAt) continue
-      const level = masteryOf(state, node)
-      if (level >= 5) continue
-      const score = level * 10 + p.unitsRead.length + Object.keys(p.writings).length
-      if (!best || score > best.score || (score === best.score && p.openedAt > best.at)) {
-        best = { id, score, at: p.openedAt }
-      }
-    }
-    return best?.id ?? null
-  }, [state.nodes])
+  /** The node touched last and not finished: “go deeper, not wider”. */
+  const resume = resumeLink(state)
 
   return (
     <div className="map">
@@ -70,7 +57,7 @@ export function MapPage() {
 
           <div className="rail__actions">
             {resume && (
-              <button className="btn btn--primary" onClick={() => navigate({ name: 'node', id: resume })}>
+              <button className="btn btn--primary" onClick={() => navigate({ name: 'node', id: resume.id, step: resume.step })}>
                 Continue <IconArrowRight size={16} />
               </button>
             )}
@@ -111,7 +98,7 @@ export function MapPage() {
 
           <div className="map__mobileactions">
             {resume && (
-              <button className="btn btn--primary" onClick={() => navigate({ name: 'node', id: resume })}>
+              <button className="btn btn--primary" onClick={() => navigate({ name: 'node', id: resume.id, step: resume.step })}>
                 Continue
               </button>
             )}

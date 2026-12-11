@@ -4,7 +4,9 @@ export type Route =
   | { name: 'map' }
   | { name: 'today' }
   | { name: 'progress' }
-  | { name: 'node'; id: string }
+  /** A lesson is a path: the step travels in the URL so back, reload and
+   *  sharing all land on the same place. */
+  | { name: 'node'; id: string; step?: string }
 
 export function parseHash(hash: string): Route {
   const clean = hash.replace(/^#\/?/, '').replace(/\/$/, '')
@@ -13,7 +15,9 @@ export function parseHash(hash: string): Route {
   if (head === 'today') return { name: 'today' }
   if (head === 'progress') return { name: 'progress' }
   if (head === 'node' && rest.length) {
-    return { name: 'node', id: decodeURIComponent(rest.join('/')) }
+    const [id, ...tail] = rest
+    const step = tail.length ? decodeURIComponent(tail.join('/')) : undefined
+    return { name: 'node', id: decodeURIComponent(id), step }
   }
   return { name: 'map' }
 }
@@ -25,15 +29,21 @@ export function routeHref(route: Route): string {
     case 'progress':
       return '#/progress'
     case 'node':
-      return `#/node/${encodeURIComponent(route.id)}`
+      return `#/node/${encodeURIComponent(route.id)}${route.step ? `/${encodeURIComponent(route.step)}` : ''}`
     default:
       return '#/'
   }
 }
 
-export function navigate(route: Route | string) {
+export function navigate(route: Route | string, options?: { replace?: boolean }) {
   const href = typeof route === 'string' ? route : routeHref(route)
   if (window.location.hash === href) return
+  if (options?.replace) {
+    // Used to normalise a stale step in the URL without adding history noise.
+    window.history.replaceState(null, '', href)
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    return
+  }
   window.location.hash = href
 }
 

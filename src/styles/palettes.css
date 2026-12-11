@@ -1,45 +1,14 @@
 /*
   Palettes.
 
-  Three atmospheres, all low-saturation and built for long sessions:
-  warm paper, cool grey and night. Each block defines paper, ink and the
+  Two atmospheres, all low-saturation and built for long sessions:
+  cool grey and night. Each block defines paper, ink and the
   ten area inks; the rest of the system (rules, washes, surfaces,
   shadows) is derived in base.css.
 
   The selectors deliberately omit `html`: a swatch of the selector can
   paint another palette's colours with its own data-palette.
 */
-
-/* ── Paper · warm neutral, soft ink, petrol blue ────────────────── */
-
-[data-palette='paper'] {
-  color-scheme: light;
-  --paper-rgb: 244 241 234;
-  --paper-warm-rgb: 237 232 222;
-  --paper-deep-rgb: 228 222 209;
-  --paper-light-rgb: 250 248 243;
-  --paper-high-rgb: 255 254 251;
-
-  --ink-rgb: 32 33 29;
-  --ink-2: #45473f;
-  --ink-3: #5f6259;
-  --ink-4: #6a6c63;
-
-  --accent-rgb: 61 92 102;
-  --accent-deep: #2c454d;
-  --danger-rgb: 138 61 52;
-
-  --theme-ink-philosophy: #7a6533;
-  --theme-ink-language: #3a6b74;
-  --theme-ink-history: #855342;
-  --theme-ink-economics: #8a5a2b;
-  --theme-ink-science: #3c6178;
-  --theme-ink-technology: #3d6b5a;
-  --theme-ink-psychology: #7e5464;
-  --theme-ink-astronomy: #4c5179;
-  --theme-ink-art: #6a4f78;
-  --theme-ink-mathematics: #59663f;
-}
 
 /* ── Slate · cool grey, graphite ink, slate blue ────────────────── */
 
@@ -54,7 +23,8 @@
   --ink-rgb: 28 33 38;
   --ink-2: #3f464c;
   --ink-3: #5a6269;
-  --ink-4: #666e76;
+  /* 4.78:1 on the slate paper: the 14px helpers were at 4.44:1. */
+  --ink-4: #616970;
 
   --accent-rgb: 60 87 106;
   --accent-deep: #2b4150;

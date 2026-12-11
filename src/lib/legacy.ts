@@ -444,7 +444,8 @@ const LEGACY_THEMES: Record<string, string> = {
 }
 
 const LEGACY_PALETTES: Record<string, string> = {
-  papel: 'paper',
+  /* 'papel' was the removed Paper palette: its saves land on the default. */
+  papel: 'slate',
   pizarra: 'slate',
   noche: 'night',
 }

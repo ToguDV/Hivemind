@@ -13,6 +13,7 @@ import {
 } from '../../lib/store'
 import { countWords } from '../../lib/format'
 import { navigate } from '../../lib/router'
+import { practiceStepId } from '../../lib/path'
 import { inkVar } from '../../lib/inks'
 import { Honey, IconArrowRight, IconCheck } from '../../components/Icons'
 import '../../styles/feed.css'
@@ -174,7 +175,16 @@ function FeedCardView({
             <h2 className="feedcard__claim">{card.exercise.prompt}</h2>
             <p className="feedcard__support">{card.exercise.title}</p>
             <CardComposer card={card} nodeId={node.id} minWords={12} cta="Save a first line" />
-            <button className="feedcard__openin" onClick={() => navigate({ name: 'node', id: node.id })}>
+            <button
+              className="feedcard__openin"
+              onClick={() =>
+                navigate({
+                  name: 'node',
+                  id: node.id,
+                  step: practiceStepId(card.exercise.id),
+                })
+              }
+            >
               Do the full practice <IconArrowRight size={15} />
             </button>
           </>

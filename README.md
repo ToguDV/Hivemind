@@ -189,13 +189,13 @@ The system's tokens live in the `:root` of `src/styles/base.css`; the raw values
 
 **Colour** — stored as channels so alpha can be applied without inventing a colour: `rgb(var(--ink-rgb) / 0.13)`.
 
-| Paper | | Ink | |
+| Background | | Ink | |
 |---|---|---|---|
-| `--bg` | `#f4f1ea` | `--text` | `#20211d` |
-| `--surface` | `#faf8f3` | `--text-2` | `#45473f` |
-| `--surface-2` | `#fffefb` | `--text-3` | `#5f6259` |
-| `--sunken` | `#ede8de` | `--text-4` | `#6a6c63` |
-| `--accent` | `#3d5c66` | `--danger` | `#8a3d34` |
+| `--bg` | `#eaeef1` | `--text` | `#1c2126` |
+| `--surface` | `#f3f6f8` | `--text-2` | `#3f464c` |
+| `--surface-2` | `#fbfdfe` | `--text-3` | `#5a6269` |
+| `--sunken` | `#e1e6ea` | `--text-4` | `#616970` |
+| `--accent` | `#3c576a` | `--danger` | `#823a37` |
 
 - **Rules and washes**: `--line-soft` · `--line` · `--line-strong`; `--wash` · `--fill` · `--scrim`.
 - **Surfaces**: `--bg` (paper), `--surface` (sheet), `--surface-2` (focus), `--sunken` (sunken field).
@@ -217,11 +217,10 @@ The system's tokens live in the `:root` of `src/styles/base.css`; the raw values
 
 ### Palettes
 
-Three low-saturation atmospheres, selectable in `Progress → Appearance`. The choice is saved with the rest of the progress. The active palette is written to `<html data-palette>` before the first paint (inline script in `index.html`), with no flash.
+Two low-saturation atmospheres, selectable in `Progress → Appearance`. The choice is saved with the rest of the progress. The active palette is written to `<html data-palette>` before the first paint (inline script in `index.html`), with no flash.
 
 | Palette | Atmosphere | Paper · ink · accent |
 |---|---|---|
-| **Paper** | warm neutral, daylight | `#f4f1ea` · `#20211d` · `#3d5c66` |
 | **Slate** | cool grey, study light | `#eaeef1` · `#1c2126` · `#3c576a` |
 | **Night** | warm charcoal, reading in the dark | `#171916` · `#e7e5dc` · `#9dbbae` |
 

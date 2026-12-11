@@ -267,6 +267,8 @@
   touch-action: none;
   cursor: grab;
   user-select: none;
+  /* Pan is a compositor transform on this element (see BrainMap). */
+  will-change: transform;
 }
 
 .brainmap__svg:active {
@@ -281,18 +283,21 @@
   cursor: pointer;
 }
 
-.cell.is-dim {
+.cell.is-dim,
+.cellfill.is-dim {
   opacity: 0.24;
+}
+
+/* Grouped bucket paths (one per style, not per cell) and the level-fill
+   layer: dimming a lobe now transitions ~120 paths instead of 792 groups. */
+.cellpath,
+.cellfill {
   transition: opacity var(--dur) var(--ease);
 }
 
 .cell--node:hover > path:first-of-type {
   stroke: var(--accent);
   stroke-width: 1.8;
-}
-
-.cell--empty {
-  pointer-events: none;
 }
 
 .cell--node:focus-visible path:nth-of-type(1) {
